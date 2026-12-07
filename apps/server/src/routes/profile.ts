@@ -4,6 +4,7 @@ import { ProfileBodySchema, type AuthUser } from '@chordifree/contracts';
 import { ApiError } from '../errors';
 import type { AuthContext } from '../services/auth';
 import { fallbackNickname, type ProfileStore } from '../services/profiles';
+import { rateLimitKey } from '../rate-limit-key';
 
 /** Nickname shown on collaborative edits. Falls back to the Google name. */
 export function createProfileRouter(auth: AuthContext, profiles: ProfileStore): Router {
@@ -13,7 +14,7 @@ export function createProfileRouter(auth: AuthContext, profiles: ProfileStore): 
     limit: 20,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     message: { code: 'RATE_LIMITED', message: 'Too many nickname changes' },
   });
 

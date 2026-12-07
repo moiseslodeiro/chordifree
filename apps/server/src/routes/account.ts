@@ -6,6 +6,7 @@ import type { CloudLibraryStore } from '../services/cloud-library';
 import type { AnalysisLogStore } from '../services/analysis-log';
 import type { CollabStore } from '../services/collab';
 import type { ProfileStore } from '../services/profiles';
+import { rateLimitKey } from '../rate-limit-key';
 
 export interface AccountCleanupStores {
   profiles?: ProfileStore;
@@ -29,7 +30,7 @@ export function createAccountRouter(
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     handler: (_req, res) => {
       res.setHeader('Retry-After', '60');
       res.status(429).json(errorBody('RATE_LIMITED', 'Too many account requests.'));

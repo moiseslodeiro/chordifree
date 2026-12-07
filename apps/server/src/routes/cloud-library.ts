@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { CloudLibraryBodySchema } from '@chordifree/contracts';
 import { ApiError, errorBody } from '../errors';
 import type { CloudLibraryStore } from '../services/cloud-library';
+import { rateLimitKey } from '../rate-limit-key';
 
 export function createCloudLibraryRouter(store: CloudLibraryStore | null): Router {
   const router = Router();
@@ -12,7 +13,7 @@ export function createCloudLibraryRouter(store: CloudLibraryStore | null): Route
     limit: 60,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     handler: (_req, res) => {
       res.setHeader('Retry-After', '60');
       res.status(429).json(errorBody('RATE_LIMITED', 'Too many sync requests.'));

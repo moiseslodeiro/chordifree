@@ -6,6 +6,7 @@ import type { StemCache, StemCacheEntry } from '../services/stem-cache';
 import type { StemEngine } from '../services/stems';
 import type { StemInstallerLike } from '../services/stem-installer';
 import { isVideoId } from '../youtube';
+import { rateLimitKey } from '../rate-limit-key';
 
 const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,7 +40,7 @@ export function createStemsRouter(
     limit: 6,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     handler: (_req, res) => {
       res.setHeader('Retry-After', '60');
       res.status(429).json(errorBody('RATE_LIMITED', 'Too many separation requests'));

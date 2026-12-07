@@ -7,6 +7,7 @@ import type { TemporaryAudioCache } from '../services/audio-cache';
 import type { AnalysisCacheStore } from '../services/analysis-cache';
 import type { MediaTools } from '../services/media';
 import { isVideoId } from '../youtube';
+import { rateLimitKey } from '../rate-limit-key';
 
 const SearchQuerySchema = z.object({
   q: z.string().trim().min(1).max(120),
@@ -28,7 +29,7 @@ export function createYoutubeRouter({
   const router = Router();
 
   const limiter = rateLimit({
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     windowMs: 60_000,
     limit: 30,
     standardHeaders: true,
@@ -42,7 +43,7 @@ export function createYoutubeRouter({
   });
 
   const audioLimiter = rateLimit({
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     windowMs: 60_000,
     limit: 20,
     standardHeaders: true,

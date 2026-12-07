@@ -5,6 +5,7 @@ import { ApiError } from '../errors';
 import { MAX_SHARES_PER_USER, type CollabStore } from '../services/collab';
 import { resolveNickname, type ProfileStore } from '../services/profiles';
 import { requireUser } from './profile';
+import { rateLimitKey } from '../rate-limit-key';
 
 export interface CollabRouterDeps {
   collab: CollabStore;
@@ -59,7 +60,7 @@ export function createCollabRouter({ collab, profiles }: CollabRouterDeps): Rout
     limit: 120,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     message: { code: 'RATE_LIMITED', message: 'Too many shared song requests' },
   });
   const writeLimiter = rateLimit({
@@ -67,7 +68,7 @@ export function createCollabRouter({ collab, profiles }: CollabRouterDeps): Rout
     limit: 40,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     message: { code: 'RATE_LIMITED', message: 'Too many collaborative edits' },
   });
 

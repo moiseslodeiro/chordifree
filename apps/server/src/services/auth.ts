@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { AccessEntry, AuthUser } from '@chordifree/contracts';
 import type { AppConfig } from '../config';
 import { ApiError, errorBody } from '../errors';
+import { rateLimitKey } from '../rate-limit-key';
 
 export type { AccessEntry, AuthUser } from '@chordifree/contracts';
 
@@ -259,7 +260,7 @@ const EmailSchema = z.object({ email: z.string().trim().email() });
 
 function authLimiter() {
   return rateLimit({
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     windowMs: 60_000,
     limit: 300,
     standardHeaders: true,
