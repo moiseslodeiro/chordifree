@@ -19,6 +19,7 @@ import type { AnalysisResult } from '../types';
 import { extractVideoId } from '../youtube';
 import type { AnalysisInputStore, AnalysisJobDispatcher } from '../services/cloud-run-analysis';
 import type { AnalysisQuota } from '../services/analysis-quota';
+import { rateLimitKey } from '../rate-limit-key';
 
 const YoutubeSchema = z
   .object({
@@ -172,7 +173,7 @@ export function createAnalysesRouter(deps: AnalysesRouterDeps): Router {
   });
 
   const limiter = rateLimit({
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     windowMs: deps.config.rateLimitWindowMs,
     limit: deps.config.rateLimitMax,
     standardHeaders: true,

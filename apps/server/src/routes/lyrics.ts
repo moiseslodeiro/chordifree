@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { ApiError, errorBody } from '../errors';
 import type { LyricsClient } from '../services/lyrics';
+import { rateLimitKey } from '../rate-limit-key';
 
 const LyricsQuerySchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -13,7 +14,7 @@ const LyricsQuerySchema = z.object({
 export function createLyricsRouter(lyrics: LyricsClient): Router {
   const router = Router();
   const limiter = rateLimit({
-    keyGenerator: (req) => req.authUser?.uid ?? req.ip ?? 'unknown',
+    keyGenerator: rateLimitKey,
     windowMs: 60_000,
     limit: 30,
     standardHeaders: true,
