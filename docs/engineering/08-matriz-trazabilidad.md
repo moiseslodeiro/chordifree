@@ -26,7 +26,7 @@ Cada fila cruza un requerimiento con los casos de uso que lo cubren. `x` = cubie
 | RF-019 | | | | | | | | | | | | | | x | | Completa |
 | RF-020 | | | | | | | | | | | | | | x | | Completa |
 | RF-021 | | | | | | | | | | | | | | | x | Completa |
-| RF-022 | | | | | | | | | | P | | | | | | Parcial |
+| RF-022 | | | | | | | | | | x | | | | | | Completa |
 | RF-023 | P | P | | | | | | | | | | | | | | Parcial |
 | RF-024 | | | | | | | | | P | | | | | | | Parcial |
 | RNF-001 | | | | | | | | x | x | x | | | | x | | Completa |
