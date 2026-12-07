@@ -1,3 +1,68 @@
+# Chordifree 0.5.3
+
+Daily analysis quota for the hosted instance, security hardening and a cleaner analysis flow.
+
+## Highlights
+
+- **Daily analysis quota**: hosted analyses now count against a per-user quota of 50 per UTC day.
+  The server stores the counter in Firestore, returns `429 QUOTA_EXCEEDED` when the limit is
+  reached and no longer runs an analysis for that user until the next day. Set
+  `ANALYSIS_DAILY_QUOTA` to change the limit; `0` disables it. Local and desktop mode are not
+  affected.
+- **Security**: the stems installer pins the exact versions of Python, PyTorch, Demucs, librosa,
+  numpy and soundfile instead of resolving ranges at install time. The same-origin write guard
+  accepts `localhost` and `127.0.0.1` as the same dev origin when the protocol and port match,
+  while foreign origins, other ports and cross-site requests stay blocked.
+- **Analysis flow**: starting an analysis hides the search, upload and matches panel and leaves
+  only the progress bar visible. If the analysis fails, the panel returns with the query or file
+  still selected.
+- **Maintainability**: complexity was reduced across `SongView`, `ChordGrid`, `StemsSetup`, the
+  server configuration and the shared chord utilities. Coverage reports and a complexity ratchet
+  run with the test suite.
+
+## Upgrade notes
+
+- Run `deploy/gcp/deploy.sh` to publish the server image with the quota and apply the Firestore
+  TTL for the quota collection. No migration is needed for existing songs, jobs or cache entries.
+- The quota is enforced only when `AUTH_MODE=google` and a Google Cloud project is configured.
+  Local mode keeps working without Firestore.
+- Existing desktop installs can keep their stems plugin; new installs use the pinned
+  dependencies.
+
+## Web
+
+The public build at <https://moiseslodeiro.github.io/chordifree/> remains local-only.
+Online mode is available when the API and Google OAuth are configured.
+
+## Desktop
+
+The installers are built from the tagged commit. They bundle the local analyzer, ffmpeg and the
+ONNX models; the stems plugin is not bundled, see `docs/STEMS_PLUGIN.md`.
+
+### Windows
+
+- Download `chordifree-0.5.3-setup.exe`.
+- Verify `SHA256SUMS.txt` before running it.
+- SmartScreen: **More info → Run anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/WINDOWS_INSTALL.md>
+
+### macOS
+
+- Apple Silicon: `chordifree-0.5.3-arm64.dmg`
+- Verify `SHA256SUMS.txt` before opening it.
+- The app is ad-hoc signed, not notarized. If Gatekeeper blocks it, open **System
+  Settings → Privacy & Security → Open Anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/MACOS_INSTALL.md>
+
+### Linux
+
+- `chordifree-0.5.3-x86_64.AppImage` or `chordifree-0.5.3-amd64.deb`
+- Verify `SHA256SUMS.txt` before running it.
+- The AppImage may need FUSE (`libfuse2` or `libfuse2t64`); the `.deb` installs with `apt`.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/LINUX_INSTALL.md>
+
+Code signing, notarization and automatic installation of updates are not available yet.
+
 # Chordifree 0.5.2
 
 Move hosted chord analysis out of the API process into on-demand Cloud Run Jobs.

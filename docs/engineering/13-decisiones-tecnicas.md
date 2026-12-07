@@ -203,8 +203,9 @@ Las fechas son las de la documentación (`2026-11-16`) salvo que el código indi
 - **Alternativas:** Deducir capacidades de los errores; un flag compilado en el frontend;
   límites por IP.
 - **Consecuencias:** La UI puede avisar de YouTube bloqueado y priorizar la subida. Los
-  límites son por cuenta en modo Google y por usuario local en modo local. No hay cuotas
-  persistentes más allá del rate limit en memoria de una instancia.
+  límites son por cuenta en modo Google y por usuario local en modo local. En modo Google,
+  además del rate limit en memoria de cada instancia, `ANALYSIS_DAILY_QUOTA` aplica una cuota
+  diaria por usuario respaldada por Firestore.
 
 ---
 

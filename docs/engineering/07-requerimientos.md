@@ -25,7 +25,7 @@
 | RF-019 | Escalar a cero cuando no hay tráfico | Alta | Implementado | CU-014 |
 | RF-020 | Ofrecer un endpoint de salud que compruebe el analyzer | Media | Implementado | CU-014 |
 | RF-021 | Eliminar la cuenta y todos los datos online del usuario | Media | Implementado | CU-015 |
-| RF-022 | Gestionar cuotas por usuario en la instancia online | Baja | **Pendiente** | CU-010 |
+| RF-022 | Gestionar cuotas por usuario en la instancia online | Baja | Implementado | CU-010 |
 | RF-023 | Persistir los jobs para sobrevivir a reinicios | Media | Implementado (online) | CU-001, CU-002 |
 | RF-024 | Añadir roles de administración en Firestore | Baja | **Pendiente** | CU-009 |
 | RF-025 | Exponer capacidades de nube/YouTube al cliente | Media | Implementado | CU-014 |
