@@ -4,6 +4,9 @@ region             = "europe-west1"
 firestore_location = "europe-west1"
 google_client_id   = "000000000000-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com"
 admin_emails       = ["you@example.com"]
+# Public URL shown by `terraform output -raw service_url`. Required for browser
+# writes (upload, YouTube, collab) to pass the same-origin guard.
+cors_origin = "https://chordifree-server-xxxxxxxxxx-ew.a.run.app"
 # Optional: residential YouTube extractor (Raspberry Pi + tunnel)
 # youtube_extractor_url   = "https://extractor.example.com"
 # youtube_extractor_token = "change-me"
