@@ -41,7 +41,7 @@ variable "admin_emails" {
 }
 
 variable "cors_origin" {
-  description = "Optional extra browser origin for direct API calls. The web app is served by the server, so it is usually empty."
+  description = "Public browser origin of the hosted app, e.g. the Cloud Run URL or a custom domain. Required for browser writes to pass the same-origin guard."
   type        = string
   default     = ""
 }

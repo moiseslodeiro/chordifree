@@ -13,6 +13,22 @@ interface TransportProps {
   loopEnabled?: boolean;
 }
 
+function PlayIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+      <path d="M8 5v14l11-7z" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+      <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+    </svg>
+  );
+}
+
 export function Transport({
   adapter,
   clock,
@@ -74,17 +90,22 @@ export function Transport({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-panel px-4 py-3 shadow-sm">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-xl border border-line bg-panel px-4 py-3 shadow-sm sm:gap-x-4">
       <button
         type="button"
-        className="btn btn-primary min-h-0 w-28 py-2 font-mono text-[0.7rem] uppercase tracking-[0.12em]"
+        className="btn btn-primary order-last min-h-0 shrink-0 px-3 py-2 font-mono text-[0.7rem] uppercase tracking-[0.12em] sm:w-28 sm:px-4 lg:order-none"
         onClick={toggle}
         aria-label={playing ? t('transport.pause') : t('transport.play')}
       >
-        {playing ? t('transport.pause') : t('transport.play')}
+        <span className="sm:hidden" aria-hidden="true">
+          {playing ? <PauseIcon /> : <PlayIcon />}
+        </span>
+        <span className="hidden sm:inline">
+          {playing ? t('transport.pause') : t('transport.play')}
+        </span>
       </button>
       <span
-        className="w-12 text-right font-mono text-sm tabular-nums text-ink"
+        className="w-10 text-right font-mono text-sm tabular-nums text-ink sm:w-12"
         aria-hidden="true"
       >
         {formatTime(time)}
@@ -96,11 +117,14 @@ export function Transport({
         step={0.1}
         value={Math.min(time, duration)}
         onChange={(event) => seek(Number(event.target.value))}
-        className="range"
+        className="range min-w-[6rem] sm:min-w-[8rem]"
         aria-label={t('transport.position')}
-        aria-valuetext={t('transport.positionValue', { current: formatTime(time), total: formatTime(duration) })}
+        aria-valuetext={t('transport.positionValue', {
+          current: formatTime(time),
+          total: formatTime(duration),
+        })}
       />
-      <span className="w-12 font-mono text-xs tabular-nums text-ink3" aria-hidden="true">
+      <span className="w-10 font-mono text-xs tabular-nums text-ink3 sm:w-12" aria-hidden="true">
         {formatTime(duration)}
       </span>
     </div>

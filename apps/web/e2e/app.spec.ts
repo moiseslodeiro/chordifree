@@ -786,6 +786,35 @@ test.describe('full flow', () => {
     await expect(page.getByRole('button', { name: 'Cuenta atrás' })).toBeVisible();
   });
 
+  test('keeps play beside the timeline on mobile and tablet', async ({ page }) => {
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await analyze(page);
+
+      // Measure both elements in one frame: lazy images above can shift the
+      // transport between two separate boundingBox calls.
+      const boxes = await page.evaluate(() => {
+        const play = document.querySelector<HTMLElement>('button[aria-label="Reproducir"]');
+        const slider = document.querySelector<HTMLElement>(
+          'input[type="range"][aria-label="Posición de reproducción"]',
+        );
+        if (!play || !slider) return null;
+        const a = play.getBoundingClientRect();
+        const b = slider.getBoundingClientRect();
+        return {
+          play: { x: a.x, y: a.y, width: a.width, height: a.height },
+          slider: { x: b.x, y: b.y, width: b.width, height: b.height },
+        };
+      });
+
+      expect(boxes).not.toBeNull();
+      const playCenter = boxes!.play.y + boxes!.play.height / 2;
+      const sliderCenter = boxes!.slider.y + boxes!.slider.height / 2;
+      expect(Math.abs(playCenter - sliderCenter)).toBeLessThan(12);
+      expect(boxes!.play.x).toBeGreaterThan(boxes!.slider.x + boxes!.slider.width - 1);
+    }
+  });
+
   test('changes instrument, switches views and keeps the two-column layout', async ({ page }) => {
     await analyze(page);
 
