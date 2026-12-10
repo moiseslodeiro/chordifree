@@ -1,3 +1,63 @@
+# Chordifree 0.5.4
+
+Play controls where they belong on phones and tablets, plus a documented origin for hosted
+instances and the current dependency set.
+
+## Highlights
+
+- **Mobile and tablet transport**: below the `lg` breakpoint the play/pause button sits at the
+  right end of the same row as the timeline text and the seek bar, and below `sm` it switches to
+  an icon-only button. The desktop layout is unchanged.
+- **Hosted origin**: `CORS_ORIGIN` is documented as required in hosted deployments and Terraform
+  passes it to Cloud Run. Writes from the instance's own public URL now pass the same-origin
+  guard; foreign origins and cross-site requests keep returning `403`.
+- **Dependencies**: `express-rate-limit` 8.7.5, with an IPv6-aware key so anonymous clients behind
+  the same IPv6 prefix no longer share a bucket; uvicorn 0.55.0 and httpx 0.29.0 in the analyzer;
+  ESLint 10.16.0 and the latest minor npm and type updates.
+
+## Upgrade notes
+
+- Hosted deployments must set `cors_origin` in `deploy/gcp/terraform.tfvars` to the public URL
+  (Cloud Run URL or custom domain) before running `deploy/gcp/deploy.sh`. Local and desktop mode
+  keep defaulting to `http://localhost:5173`.
+- No data migration is needed: existing songs, analysis jobs and caches keep working.
+- Vite 8, `@vitejs/plugin-react` 6 and numpy 2.5 are not part of this release; they need the
+  coordinated upgrades tracked separately.
+
+## Web
+
+The public build at <https://moiseslodeiro.github.io/chordifree/> remains local-only.
+Online mode is available when the API and Google OAuth are configured.
+
+## Desktop
+
+The installers are built from the tagged commit. They bundle the local analyzer, ffmpeg and the
+ONNX models; the stems plugin is not bundled, see `docs/STEMS_PLUGIN.md`.
+
+### Windows
+
+- Download `chordifree-0.5.4-setup.exe`.
+- Verify `SHA256SUMS.txt` before running it.
+- SmartScreen: **More info → Run anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/WINDOWS_INSTALL.md>
+
+### macOS
+
+- Apple Silicon: `chordifree-0.5.4-arm64.dmg`
+- Verify `SHA256SUMS.txt` before opening it.
+- The app is ad-hoc signed, not notarized. If Gatekeeper blocks it, open **System
+  Settings → Privacy & Security → Open Anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/MACOS_INSTALL.md>
+
+### Linux
+
+- `chordifree-0.5.4-x86_64.AppImage` or `chordifree-0.5.4-amd64.deb`
+- Verify `SHA256SUMS.txt` before running it.
+- The AppImage may need FUSE (`libfuse2` or `libfuse2t64`); the `.deb` installs with `apt`.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/LINUX_INSTALL.md>
+
+Code signing, notarization and automatic installation of updates are not available yet.
+
 # Chordifree 0.5.3
 
 Daily analysis quota for the hosted instance, security hardening and a cleaner analysis flow.
