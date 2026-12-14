@@ -42,6 +42,11 @@ export const CloudSetlistSchema = z
 export const CloudLibraryBodySchema = z.object({
   songs: z.array(CloudSongSchema).max(2000),
   setlists: z.array(CloudSetlistSchema).max(500),
+  /**
+   * Revision the client last read. The server rejects the write with 409 when it
+   * does not match, so two devices cannot silently overwrite each other.
+   */
+  baseRevision: z.string().max(200).default(''),
 });
 
 export type CloudLibraryBody = z.infer<typeof CloudLibraryBodySchema>;

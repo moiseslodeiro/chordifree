@@ -128,10 +128,22 @@ export interface Setlist {
 export interface CloudLibrarySnapshot {
   songs: Song[];
   setlists: Setlist[];
+  /** Opaque server revision; empty when the user has never saved. */
+  revision: string;
   updatedAt?: string;
 }
 
-export type CloudLibraryPayload = Omit<CloudLibrarySnapshot, 'updatedAt'>;
+export interface CloudLibraryPayload {
+  songs: Song[];
+  setlists: Setlist[];
+  baseRevision: string;
+}
+
+export interface CloudLibraryCurrent {
+  songs: Song[];
+  setlists: Setlist[];
+  revision: string;
+}
 
 export interface YoutubeSearchResult {
   videoId: string;
