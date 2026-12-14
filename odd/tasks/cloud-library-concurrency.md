@@ -45,7 +45,7 @@ server revision must not be able to overwrite another device's changes.
 | ID | Specs | Route | Status | Commit / evidence |
 |----|-------|-------|--------|-------------------|
 | T1 | S3 | inline | done | 9197add |
-| T2 | S1, S2 | inline | done | tests/cloud-library.test.ts: 10 passed |
+| T2 | S1, S2 | inline | done | 86f62ab, correction 27ebaa2 |
 | T3 | S4 | inline | done | web 454 tests, e2e chromium 40 passed |
 | T4 | S6 | inline | done | API catalog, domain model, risk matrix, README, PRODUCT |
 
@@ -63,3 +63,17 @@ server revision must not be able to overwrite another device's changes.
   document bumps `revision`; the data batches run after the gate, as they already did.
 - **L4.** `baseRevision` is optional in the schema and defaults to `""`, so an old client
   without the field cannot silently overwrite a non-empty library: it receives 409 instead.
+- **L5.** Independent verifier (`gentle-ai-verify`) did not complete: the runtime reported
+  "Free usage limit reached". The native 3-lens review (`review-risk`, `review-resilience`,
+  `review-reliability`) did run and is the outside view for this branch.
+- **L6.** Native review found the Firestore gate was not atomic with the collection writes
+  (R1-001, R1-002, R3-001, R4-1, corroborated by the refuter). Correction in commit
+  `27ebaa2`: `FirestoreCloudLibraryStore` stages the next snapshot under its own revision,
+  flips the root pointer in the transaction only after every item exists, filters reads by
+  the root revision and retries on a moving pointer. Validator passed and the approval was
+  acknowledged (authority burned, lineage `review-f408f5cfe0eb3ca4`).
+- **L7.** Advisory, non-blocking follow-ups from the same review: `clear()` leaves a
+  non-empty revision in Firestore but `''` in memory; no unit test constructs
+  `FirestoreCloudLibraryStore`; the debounced-conflict test uses real timers; a 409 whose
+  body fails validation consumes the response before the fallback error parse. Do not reopen
+  this review for them.
