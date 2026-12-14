@@ -34,6 +34,9 @@ export interface CloudLibraryStore {
   clear(uid: string): Promise<{ songs: number; setlists: number }>;
 }
 
+const BATCH_LIMIT = 400;
+const READ_ATTEMPTS = 5;
+
 function emptyLibrary(): CloudLibraryData {
   return { songs: [], setlists: [], revision: '' };
 }
@@ -79,20 +82,42 @@ export class FirestoreCloudLibraryStore implements CloudLibraryStore {
     private readonly collection = 'chordifree_users',
   ) {}
 
+  /**
+   * Reads the root revision before and after the collections: if it moved in
+   * between, the read is retried so the returned revision and items always
+   * belong to the same snapshot.
+   */
   async load(uid: string): Promise<CloudLibraryData> {
+    for (let attempt = 0; attempt < READ_ATTEMPTS; attempt += 1) {
+      const data = await this.loadOnce(uid);
+      if (data) return data;
+    }
+    throw new ApiError('CONFLICT', 'The cloud library is changing. Retry the request.');
+  }
+
+  private async loadOnce(uid: string): Promise<CloudLibraryData | null> {
     const root = this.firestore.collection(this.collection).doc(uid);
-    const [meta, songs, setlists] = await Promise.all([
-      root.get(),
+    const before = readRevision(await root.get());
+    const [songs, setlists] = await Promise.all([
       root.collection('songs').get(),
       root.collection('setlists').get(),
     ]);
+    const after = readRevision(await root.get());
+    if (before !== after) return null;
     return {
-      songs: this.readItems(songs),
-      setlists: this.readItems(setlists),
-      revision: readRevision(meta),
+      songs: readItems(songs, before),
+      setlists: readItems(setlists, before),
+      revision: before,
     };
   }
 
+  /**
+   * Writes the next snapshot under its own revision, then flips the root
+   * pointer in a transaction only if `baseRevision` is still current. Readers
+   * filter items by the root revision, so a snapshot is never visible until
+   * every item exists, and a writer that loses the transaction leaves no
+   * reachable change.
+   */
   async replace(
     uid: string,
     data: Pick<CloudLibraryData, 'songs' | 'setlists'>,
@@ -100,11 +125,12 @@ export class FirestoreCloudLibraryStore implements CloudLibraryStore {
   ): Promise<{ revision: string }> {
     const root = this.firestore.collection(this.collection).doc(uid);
     const revision = randomUUID();
+    const songs = normalizeItems(data.songs);
+    const setlists = normalizeItems(data.setlists);
 
     try {
-      // The transaction is the concurrency gate: only one writer can move the
-      // revision from `baseRevision` to its own. The data batches below run
-      // after it, as they already did before this change.
+      await this.writeItems(root.collection('songs'), songs, revision);
+      await this.writeItems(root.collection('setlists'), setlists, revision);
       await this.firestore.runTransaction(async (transaction) => {
         const meta = await transaction.get(root);
         if (readRevision(meta) !== baseRevision) {
@@ -117,62 +143,40 @@ export class FirestoreCloudLibraryStore implements CloudLibraryStore {
         );
       });
     } catch (error) {
+      await this.deleteRevision(root, revision).catch(() => undefined);
       if (error instanceof StaleRevision) {
         throw new CloudLibraryConflict(await this.load(uid));
       }
       throw error;
     }
 
-    await this.replaceCollection(root.collection('songs'), data.songs);
-    await this.replaceCollection(root.collection('setlists'), data.setlists);
+    // The replaced snapshot is unreachable now; drop its documents.
+    await this.deleteRevision(root, baseRevision).catch(() => undefined);
     return { revision };
   }
 
   async clear(uid: string): Promise<{ songs: number; setlists: number }> {
     const data = await this.load(uid);
     const root = this.firestore.collection(this.collection).doc(uid);
-    await this.replaceCollection(root.collection('songs'), []);
-    await this.replaceCollection(root.collection('setlists'), []);
-    await root.delete().catch(() => undefined);
+    await root.set(
+      { revision: randomUUID(), updatedAt: new Date().toISOString() },
+      { merge: true },
+    );
+    await this.deleteMatching(root.collection('songs'), () => true);
+    await this.deleteMatching(root.collection('setlists'), () => true);
     return { songs: data.songs.length, setlists: data.setlists.length };
   }
 
-  private readItems(
-    snapshot: FirebaseFirestore.QuerySnapshot,
-  ): Array<Record<string, unknown>> {
-    return snapshot.docs
-      .map((doc) => doc.get('data') as Record<string, unknown> | undefined)
-      .filter((value): value is Record<string, unknown> => Boolean(value));
-  }
-
-  private async replaceCollection(
+  private async writeItems(
     collection: FirebaseFirestore.CollectionReference,
     values: Array<Record<string, unknown>>,
+    revision: string,
   ): Promise<void> {
-    const next = new Map<string, Record<string, unknown>>();
-    for (const value of values) {
-      const id = String(value.id ?? '');
-      if (!id || id.includes('/')) {
-        throw new ApiError('INVALID_REQUEST', 'Cloud items need a valid id');
-      }
-      next.set(id, value);
-    }
-
-    const existing = await collection.get();
-    const deletes = existing.docs.filter((doc) => !next.has(doc.id)).map((doc) => doc.ref);
-    const writes = [...next.values()];
-
-    // Firestore batches are limited to 500 writes.
-    for (let index = 0; index < deletes.length; index += 400) {
+    for (let index = 0; index < values.length; index += BATCH_LIMIT) {
       const batch = this.firestore.batch();
-      for (const ref of deletes.slice(index, index + 400)) batch.delete(ref);
-      await batch.commit();
-    }
-    for (let index = 0; index < writes.length; index += 400) {
-      const batch = this.firestore.batch();
-      for (const value of writes.slice(index, index + 400)) {
-        const id = String(value.id);
-        batch.set(collection.doc(id), {
+      for (const value of values.slice(index, index + BATCH_LIMIT)) {
+        batch.set(collection.doc(), {
+          revision,
           data: value,
           updatedAt:
             typeof value.updatedAt === 'string' ? value.updatedAt : new Date().toISOString(),
@@ -181,11 +185,60 @@ export class FirestoreCloudLibraryStore implements CloudLibraryStore {
       await batch.commit();
     }
   }
+
+  private async deleteRevision(
+    root: FirebaseFirestore.DocumentReference,
+    revision: string,
+  ): Promise<void> {
+    await this.deleteMatching(root.collection('songs'), (doc) => readRevision(doc) === revision);
+    await this.deleteMatching(
+      root.collection('setlists'),
+      (doc) => readRevision(doc) === revision,
+    );
+  }
+
+  private async deleteMatching(
+    collection: FirebaseFirestore.CollectionReference,
+    matches: (doc: FirebaseFirestore.DocumentSnapshot) => boolean,
+  ): Promise<void> {
+    const existing = await collection.get();
+    const refs = existing.docs.filter(matches).map((doc) => doc.ref);
+    for (let index = 0; index < refs.length; index += BATCH_LIMIT) {
+      const batch = this.firestore.batch();
+      for (const ref of refs.slice(index, index + BATCH_LIMIT)) batch.delete(ref);
+      await batch.commit();
+    }
+  }
 }
 
 /** Internal marker: the transaction saw a revision different from `baseRevision`. */
 class StaleRevision extends Error {}
 
+function normalizeItems(
+  values: Array<Record<string, unknown>>,
+): Array<Record<string, unknown>> {
+  const next = new Map<string, Record<string, unknown>>();
+  for (const value of values) {
+    const id = String(value.id ?? '');
+    if (!id || id.includes('/')) {
+      throw new ApiError('INVALID_REQUEST', 'Cloud items need a valid id');
+    }
+    next.set(id, value);
+  }
+  return [...next.values()];
+}
+
+function readItems(
+  snapshot: FirebaseFirestore.QuerySnapshot,
+  revision: string,
+): Array<Record<string, unknown>> {
+  return snapshot.docs
+    .filter((doc) => readRevision(doc) === revision)
+    .map((doc) => doc.get('data') as Record<string, unknown> | undefined)
+    .filter((value): value is Record<string, unknown> => Boolean(value));
+}
+
+/** Items written before revisioning have no field; they belong to revision `""`. */
 function readRevision(doc: FirebaseFirestore.DocumentSnapshot): string {
   const value = doc.get('revision');
   return typeof value === 'string' ? value : '';
