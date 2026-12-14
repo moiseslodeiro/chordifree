@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Setlist, Song } from '@chordifree/contracts';
 import { useT } from '../i18n';
+import { isCloudLibraryConflict } from '../lib/cloud-conflict';
 import { getCloudLibrary, saveCloudLibrary } from '../lib/api';
 import type { SongSummary } from '../types';
 import { mergeSnapshot } from './cloud';
@@ -23,6 +24,8 @@ export interface CloudLibraryState {
 }
 
 const DEBOUNCE_MS = 1200;
+/** A stale server is merged and retried a bounded number of times, never looped forever. */
+const MAX_CONFLICT_RETRIES = 3;
 
 export function useCloudLibrary({
   enabled,
@@ -36,6 +39,8 @@ export function useCloudLibrary({
   const [status, setStatus] = useState<CloudStatus>('idle');
   const ready = useRef(false);
   const errorNotified = useRef(false);
+  /** Revision this device last read or wrote; the server rejects anything else. */
+  const revision = useRef('');
   const getSongsRef = useRef(getSongs);
   const onMergeRef = useRef(onMerge);
   const onNoticeRef = useRef(onNotice);
@@ -45,6 +50,27 @@ export function useCloudLibrary({
   onMergeRef.current = onMerge;
   onNoticeRef.current = onNotice;
   setlistsRef.current = setlists;
+
+  const persist = useCallback(async (snapshot: { songs: Song[]; setlists: Setlist[] }) => {
+    let pending = snapshot;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const result = await saveCloudLibrary(pending, revision.current);
+        revision.current = result.revision;
+        return;
+      } catch (error) {
+        if (!isCloudLibraryConflict(error) || attempt >= MAX_CONFLICT_RETRIES) throw error;
+        // Another device saved first: take its snapshot, merge the local copy and
+        // retry with the revision it returned instead of overwriting it.
+        pending = mergeSnapshot(
+          { songs: getSongsRef.current(), setlists: setlistsRef.current },
+          error.current,
+        );
+        revision.current = error.current.revision;
+        onMergeRef.current(pending);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!enabled) {
@@ -60,12 +86,13 @@ export function useCloudLibrary({
         const remote = await getCloudLibrary();
         if (cancelled) return;
 
+        revision.current = remote.revision;
         const local = { songs: getSongsRef.current(), setlists: setlistsRef.current };
         const merged = mergeSnapshot(local, remote);
         const hasData = merged.songs.length > 0 || merged.setlists.length > 0;
         if (hasData) {
           onMergeRef.current(merged);
-          await saveCloudLibrary(merged);
+          await persist(merged);
           if (remote.songs.length > 0 || remote.setlists.length > 0) {
             onNoticeRef.current(t('cloud.loaded'), 'info');
           }
@@ -83,13 +110,13 @@ export function useCloudLibrary({
     return () => {
       cancelled = true;
     };
-  }, [enabled, t]);
+  }, [enabled, t, persist]);
 
   useEffect(() => {
     if (!enabled || !ready.current) return;
     setStatus('syncing');
     const timer = window.setTimeout(() => {
-      void saveCloudLibrary({ songs: getSongsRef.current(), setlists: setlistsRef.current })
+      void persist({ songs: getSongsRef.current(), setlists: setlistsRef.current })
         .then(() => {
           setStatus('saved');
           errorNotified.current = false;
@@ -103,13 +130,13 @@ export function useCloudLibrary({
         });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [enabled, songs, setlists, t]);
+  }, [enabled, songs, setlists, t, persist]);
 
   const syncNow = useCallback(() => {
     if (!enabled) return;
     ready.current = true;
     setStatus('syncing');
-    void saveCloudLibrary({ songs: getSongsRef.current(), setlists: setlistsRef.current })
+    void persist({ songs: getSongsRef.current(), setlists: setlistsRef.current })
       .then(() => {
         setStatus('saved');
         onNoticeRef.current(t('cloud.saved'), 'success');
@@ -118,7 +145,7 @@ export function useCloudLibrary({
         setStatus('error');
         onNoticeRef.current(t('cloud.error'), 'warning');
       });
-  }, [enabled, t]);
+  }, [enabled, t, persist]);
 
   return { status, syncNow };
 }

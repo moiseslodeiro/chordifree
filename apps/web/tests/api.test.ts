@@ -8,9 +8,11 @@ import {
   fetchLyrics,
   getAnalysis,
   getAudioCacheStats,
+  getCloudLibrary,
   getHealth,
   pollAnalysis,
   prepareYoutubeAudio,
+  saveCloudLibrary,
 } from '../src/lib/api';
 
 function response(body: unknown, status = 200): Response {
@@ -244,5 +246,57 @@ describe('pollAnalysis', () => {
     await expect(
       pollAnalysis('job-1', { intervalMs: 1000, signal: controller.signal }),
     ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('cloud library client', () => {
+  it('reads the server revision', async () => {
+    const fetchMock = vi.fn(async () =>
+      response({ songs: [], setlists: [], revision: 'rev-1', updatedAt: '2026-01-01T00:00:00.000Z' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getCloudLibrary()).resolves.toEqual({
+      songs: [],
+      setlists: [],
+      revision: 'rev-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('sends the base revision and returns the new one', async () => {
+    const fetchMock = vi.fn(async () => response({ saved: true, revision: 'rev-2' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(saveCloudLibrary({ songs: [], setlists: [] }, 'rev-1')).resolves.toEqual({
+      revision: 'rev-2',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/cloud/library',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ songs: [], setlists: [], baseRevision: 'rev-1' }),
+      }),
+    );
+  });
+
+  it('exposes the server snapshot when the write is stale', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        response(
+          {
+            error: { code: 'CONFLICT', message: 'The library changed on another device' },
+            current: { songs: [], setlists: [], revision: 'rev-9' },
+          },
+          409,
+        ),
+      ),
+    );
+
+    await expect(saveCloudLibrary({ songs: [], setlists: [] }, 'rev-1')).rejects.toMatchObject({
+      name: 'CloudLibraryConflictError',
+      current: { songs: [], setlists: [], revision: 'rev-9' },
+    });
   });
 });

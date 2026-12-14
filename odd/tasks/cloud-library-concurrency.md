@@ -46,7 +46,7 @@ server revision must not be able to overwrite another device's changes.
 |----|-------|-------|--------|-------------------|
 | T1 | S3 | inline | done | 9197add |
 | T2 | S1, S2 | inline | done | tests/cloud-library.test.ts: 10 passed |
-| T3 | S4 | inline | pending | — |
+| T3 | S4 | inline | done | web 454 tests, e2e chromium 40 passed |
 | T4 | S6 | inline | pending | — |
 
 ## Log
