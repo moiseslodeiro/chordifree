@@ -19,7 +19,11 @@ fi
 
 TAG="${TAG:-$(git -C "$ROOT" rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M%S)}"
 
-terraform init -input=false
+if [[ ! -f backend.tf ]]; then
+  ./bootstrap-state.sh
+else
+  terraform init -input=false
+fi
 
 # `terraform output` only persists outputs that depend on the targeted resource.
 # Read the variable directly so the first partial apply can still bootstrap the
