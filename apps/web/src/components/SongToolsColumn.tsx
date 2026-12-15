@@ -59,6 +59,7 @@ export interface SongToolsColumnProps {
   currentTime: number;
   onSeek: (time: number) => void;
   onSectionsChange: (sections: SongSection[]) => void;
+  onLoopSection: (section: SongSection) => void;
   collabShare: CollabShare | null;
   collabUid: string | null;
   language: Preferences['language'];
@@ -107,6 +108,7 @@ export function SongToolsColumn({
   currentTime,
   onSeek,
   onSectionsChange,
+  onLoopSection,
   collabShare,
   collabUid,
   language,
@@ -206,6 +208,7 @@ export function SongToolsColumn({
             currentTime={currentTime}
             onSeek={onSeek}
             onChange={onSectionsChange}
+            onLoopSection={onLoopSection}
           />
         </div>
       ) : null}

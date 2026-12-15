@@ -66,6 +66,23 @@ describe('SectionsPanel', () => {
     ]);
   });
 
+  it('requests a loop for a section', () => {
+    const onLoopSection = vi.fn();
+    render(
+      <SectionsPanel
+        sections={sections}
+        currentTime={0}
+        onSeek={vi.fn()}
+        onChange={vi.fn()}
+        onLoopSection={onLoopSection}
+      />,
+    );
+    fireEvent.click(screen.getByText('Secciones'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Repetir Estrofa' }));
+    expect(onLoopSection).toHaveBeenCalledWith(sections[1]);
+  });
+
   it('jumps with the previous and next buttons', () => {
     const onSeek = vi.fn();
     render(

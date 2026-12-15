@@ -550,6 +550,11 @@ export function SongView({
     onChange({ ...song, sections: next });
   };
 
+  const loopSection = (section: SongSection) => {
+    updatePractice({ loopA: section.start, loopB: section.end, loopEnabled: true });
+    seek(section.start);
+  };
+
   /**
    * With A or B armed, the click only sets that loop endpoint and does not play.
    * Without mark mode, the click seeks to the point and starts playing from there.
@@ -953,6 +958,7 @@ export function SongView({
           currentTime={currentTime}
           onSeek={seek}
           onSectionsChange={updateSections}
+          onLoopSection={loopSection}
           collabShare={collabShare}
           collabUid={collabUid}
           language={language}
