@@ -729,6 +729,42 @@ describe('temporary YouTube audio', () => {
     expect(after.body).toEqual({ entries: 0, bytes: 0, ttlMinutes: 60 });
   });
 
+  it('answers AUDIO_NOT_READY when the on-demand download fails', async () => {
+    const app = await buildApp({
+      tools: makeTools({
+        downloadYoutube: async () => {
+          throw new Error('offline');
+        },
+      }),
+    });
+
+    const response = await request(app).get('/api/youtube/dQw4w9WgXcQ/audio');
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('AUDIO_NOT_READY');
+  });
+
+  it('downloads once for concurrent stream misses', async () => {
+    let downloads = 0;
+    const app = await buildApp({
+      tools: makeTools({
+        downloadYoutube: async (videoId, directory) => {
+          downloads += 1;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          const path = join(directory, `${videoId}.m4a`);
+          await writeFile(path, 'audio');
+          return path;
+        },
+      }),
+    });
+
+    const responses = await Promise.all([
+      request(app).get('/api/youtube/dQw4w9WgXcQ/audio'),
+      request(app).get('/api/youtube/dQw4w9WgXcQ/audio'),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(downloads).toBe(1);
+  });
+
   it('prepares the audio on demand when the stream reaches an instance without it', async () => {
     let downloads = 0;
     const app = await buildApp({

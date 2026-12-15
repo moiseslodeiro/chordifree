@@ -118,7 +118,17 @@ export function createYoutubeRouter({
       // A stream can land on a different API instance than the prepare call.
       // Preparing on demand keeps the temporary cache local without pinning
       // playback to one instance.
-      const entry = (await audioCache.get(videoId)) ?? (await audioCache.prepare(videoId));
+      let entry = await audioCache.get(videoId);
+      if (!entry) {
+        try {
+          entry = await audioCache.prepare(videoId);
+        } catch {
+          throw new ApiError(
+            'AUDIO_NOT_READY',
+            'The temporary audio is not available. Prepare it again.',
+          );
+        }
+      }
       res.setHeader('Content-Type', entry.contentType);
       res.setHeader('Cache-Control', 'private, no-store');
       res.sendFile(resolve(entry.path), (error) => {

@@ -136,8 +136,8 @@ variable "server_max_instances" {
   default     = 2
 
   validation {
-    condition     = var.server_max_instances >= 1
-    error_message = "Use at least one API instance."
+    condition     = var.server_max_instances >= 1 && var.server_max_instances <= 1000 && var.server_max_instances == floor(var.server_max_instances)
+    error_message = "Use a whole number of API instances between 1 and 1000."
   }
 }
 
