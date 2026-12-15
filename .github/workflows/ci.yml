@@ -54,6 +54,21 @@ jobs:
       - run: bash -n deploy/gcp/deploy.sh deploy/gcp/bootstrap-state.sh deploy/gcp/backup-firestore.sh
       - run: bash deploy/gcp/tests/bootstrap-state.test.sh
 
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.1
+      - run: terraform fmt -check -recursive deploy/gcp
+      - run: terraform init -backend=false -input=false
+        working-directory: deploy/gcp
+      - run: terraform validate
+        working-directory: deploy/gcp
+
   analyzer:
     name: Analyzer tests
     runs-on: ubuntu-latest
