@@ -161,6 +161,17 @@ variable "youtube_extractor_token" {
   }
 }
 
+variable "firestore_backup_retention_days" {
+  description = "Days the daily Firestore backup objects are kept before the bucket lifecycle deletes them."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.firestore_backup_retention_days >= 1
+    error_message = "Keep Firestore backups for at least one day."
+  }
+}
+
 variable "alert_email" {
   description = "Email for Cloud Monitoring alerts. Defaults to the first administrator."
   type        = string

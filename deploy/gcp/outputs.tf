@@ -37,3 +37,13 @@ output "analysis_worker_service_account" {
   description = "Runtime service account of the on-demand analysis Job."
   value       = google_service_account.analysis_worker.email
 }
+
+output "firestore_backup_bucket" {
+  description = "Bucket that receives the daily Firestore export."
+  value       = google_storage_bucket.firestore_backups.name
+}
+
+output "firestore_backup_service_account" {
+  description = "Service account used by the Cloud Scheduler Firestore export."
+  value       = google_service_account.firestore_backup.email
+}
