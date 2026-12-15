@@ -34,5 +34,13 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
+    coverage: {
+      thresholds: {
+        statements: 76,
+        branches: 69,
+        functions: 76,
+        lines: 78,
+      },
+    },
   },
 });

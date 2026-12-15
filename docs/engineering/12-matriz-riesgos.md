@@ -16,7 +16,7 @@ Escala: probabilidad e impacto `Baja / Media / Alta`; nivel = combinación cuali
 | RT-010 | `PRIVACY.md` no cubre el modo online | Alta | Medio | Alto | Actualizar política: email, uid, biblioteca, retención y borrado | Documentación/legal | Mitigado |
 | RT-011 | `App.tsx` concentra demasiada lógica y favorece regresiones | Alta | Medio | Alto | Hooks/páginas extraídos; `SongView` dividido; faltan `App.tsx` ≤300 y tests de merge/sync | Web | Mitigado parcial |
 | RT-012 | Tipos web/servidor divergen | Media | Medio | Medio | `packages/contracts` con Zod | Web + server | Mitigado |
-| RT-013 | Dependencia con vulnerabilidad conocida | Media | Alto | Alto | `pnpm audit`, Dependabot, pin de versiones | Repo | Pendiente |
+| RT-013 | Dependencia con vulnerabilidad conocida | Media | Alto | Alto | `pnpm audit --audit-level high` en CI, Dependabot y toolchain actualizado (Vite 7, Vitest 5) | Repo | Mitigado |
 | RT-014 | Firestore sin backup ni política de retención | Media | Alto | Alto | TTL operativo; falta export programado + runbook de borrado | Firestore | Mitigado parcial |
 | RT-015 | El administrador no puede revocar acceso rápidamente | Baja | Medio | Bajo | Eliminar de `#/admin`; el token dura ~1 h | Auth | Mitigado parcial |
 | RT-016 | Análisis de audio de usuarios consume CPU/memoria y afecta a otros | Media | Medio | Medio | `max_instance_count=1`, rate limit, cuotas por usuario | Server / analyzer | Aceptado |
