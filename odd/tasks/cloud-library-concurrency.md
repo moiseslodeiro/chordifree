@@ -1,6 +1,6 @@
 # Cloud library concurrency (RT-003)
 
-Branch: `feat/cloud-library-concurrency` · Delivery: `ask-on-risk` (no push) · Test runner: `pnpm -r test` (vitest) · High risk: item 1 (persisted data), item 3 (shared contract) · Route: inline, dependent units.
+Branch: `feat/cloud-library-concurrency` · Delivery: `ask-on-risk`, chose single PR with `size:exception` (746 changed lines) · Test runner: `pnpm -r test` (vitest) · High risk: item 1 (persisted data), item 3 (shared contract) · Route: inline, dependent units.
 
 Make the snapshot write of the online library safe: a client that has not seen the latest
 server revision must not be able to overwrite another device's changes.
@@ -77,3 +77,6 @@ server revision must not be able to overwrite another device's changes.
   `FirestoreCloudLibraryStore`; the debounced-conflict test uses real timers; a 409 whose
   body fails validation consumes the response before the fallback error parse. Do not reopen
   this review for them.
+- **L8.** User authorized publication ("hazlo"). Chain strategy asked once (`ask-on-risk`,
+  746 changed lines > 400): user chose a single PR with `size:exception`. Pushed
+  `feat/cloud-library-concurrency` and opened one PR to `main`.
