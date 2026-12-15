@@ -39,7 +39,7 @@ Fortalezas:
 Deuda principal:
 
 1. `App.tsx` sigue concentrando lógica (≈660 líneas; ya se extrajeron routing, preferencias, health, updates, audio cache, header y footer).
-2. Jobs y audio temporal en memoria → 1 instancia y pérdida al reiniciar.
+2. En local, jobs y audio temporal en memoria (en online se persisten en Firestore y el API escala).
 3. Estado de Terraform local y falta de backup programado de Firestore.
 4. Persistencia de jobs, roles en Firestore y observabilidad avanzada.
 
@@ -47,7 +47,6 @@ Deuda principal:
 
 Marcados `[PENDING]` en los documentos:
 
-- Escalado horizontal (RNF-010).
 - División completa de `App.tsx` en páginas (RNF-012, parcial).
 - Trazas OTLP y alertas base ya existen; falta dashboards/SLOs y alertas de coste (RNF-017 parcial).
 - Roles de administración en Firestore (RF-024).

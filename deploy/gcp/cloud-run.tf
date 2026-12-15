@@ -95,9 +95,10 @@ resource "google_cloud_run_v2_service" "server" {
 
     scaling {
       min_instance_count = 0
-      # The temporary playback cache is instance-local; a single API instance
-      # keeps it consistent while analysis jobs run independently in Firestore.
-      max_instance_count = 1
+      # Jobs, uploads and libraries live in Firestore, and the temporary audio
+      # cache prepares on demand on whichever instance serves the stream, so the
+      # API can scale out.
+      max_instance_count = var.server_max_instances
     }
 
     containers {

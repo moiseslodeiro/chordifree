@@ -4,8 +4,8 @@ Escala: probabilidad e impacto `Baja / Media / Alta`; nivel = combinación cuali
 
 | ID | Riesgo | Prob. | Impacto | Nivel | Mitigación | Componente | Estado |
 |---|---|---|---|---|---|---|---|
-| RT-001 | Un deploy o reinicio pierde jobs y audio temporal en curso | Alta | Medio | Alto | Persistir jobs en Firestore + Cloud Tasks; audio en GCS | Server / Cloud Run | Aceptado |
-| RT-002 | El límite de 1 instancia satura el servidor con varios usuarios | Media | Alto | Alto | Cola externa + estado compartido; cuotas por usuario | Server | Aceptado |
+| RT-001 | Un deploy o reinicio pierde jobs y audio temporal en curso | Alta | Medio | Alto | Jobs y subidas en Firestore + Cloud Run Jobs; el audio temporal se prepara bajo demanda en cualquier instancia. En local la cola sigue en memoria | Server / Cloud Run | Mitigado (online) |
+| RT-002 | El límite de 1 instancia satura el servidor con varios usuarios | Media | Medio | Medio | Estado compartido en Firestore; API escalable con `server_max_instances`; cuota diaria por usuario en Firestore. El analyzer se limita a 1 instancia | Server | Mitigado (online) |
 | RT-003 | El snapshot completo pisa cambios de otro dispositivo | Media | Medio | Medio | Revisión/ETag o escrituras por canción/setlist | Cloud library | Pendiente |
 | RT-004 | yt-dlp deja de funcionar por cambios de YouTube | Alta | Medio | Alto | Actualizar yt-dlp con pin; tests de humo; fallback a subida | Media / analysis | Mitigado parcial |
 | RT-005 | El cliente OAuth o el origen autorizado están mal configurados | Media | Medio | Medio | Guía de despliegue, checklist y mensajes de error claros | Auth / OAuth | Mitigado |
@@ -28,6 +28,7 @@ Escala: probabilidad e impacto `Baja / Media / Alta`; nivel = combinación cuali
 1. **RT-011 (App.tsx):** es el mayor coste de mantenimiento y el que más fricción añade a
    cualquier feature nueva.
 2. **RT-012 (contratos):** bajo coste de arreglo y alto retorno; reduce bugs de integración.
-3. **RT-001/RT-002 (jobs):** no bloquean el uso personal, pero definen el techo del online.
+3. **RT-001/RT-002 (jobs y escalado):** mitigados en la instancia online con Firestore y Cloud Run
+   Jobs; el API escala y el analyzer mantiene una instancia por coste.
 4. **RT-014 (backups/retención):** bloqueante antes de invitar a más gente. RT-010 (privacidad) ya está mitigado.
 5. **RT-009 (state):** riesgo operativo silencioso; se resuelve con un backend GCS.

@@ -112,16 +112,13 @@ export function createYoutubeRouter({
   });
 
   /** Streams the temporary audio with range support for seeking. */
-  router.get('/:videoId/audio', async (req, res, next) => {
+  router.get('/:videoId/audio', audioLimiter, async (req, res, next) => {
     try {
       const videoId = videoIdFromParams(req.params.videoId);
-      const entry = await audioCache.get(videoId);
-      if (!entry) {
-        throw new ApiError(
-          'AUDIO_NOT_READY',
-          'The temporary audio is not available. Prepare it again.',
-        );
-      }
+      // A stream can land on a different API instance than the prepare call.
+      // Preparing on demand keeps the temporary cache local without pinning
+      // playback to one instance.
+      const entry = (await audioCache.get(videoId)) ?? (await audioCache.prepare(videoId));
       res.setHeader('Content-Type', entry.contentType);
       res.setHeader('Cache-Control', 'private, no-store');
       res.sendFile(resolve(entry.path), (error) => {

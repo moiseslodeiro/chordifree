@@ -130,6 +130,17 @@ variable "audio_cache_ttl_minutes" {
   default     = 60
 }
 
+variable "server_max_instances" {
+  description = "Maximum number of Cloud Run instances for the API."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.server_max_instances >= 1
+    error_message = "Use at least one API instance."
+  }
+}
+
 variable "labels" {
   description = "Labels added to billable resources that support them."
   type        = map(string)

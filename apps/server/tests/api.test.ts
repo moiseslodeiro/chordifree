@@ -729,11 +729,27 @@ describe('temporary YouTube audio', () => {
     expect(after.body).toEqual({ entries: 0, bytes: 0, ttlMinutes: 60 });
   });
 
-  it('returns 404 until the audio is prepared', async () => {
-    const app = await buildApp();
-    const response = await request(app).get('/api/youtube/dQw4w9WgXcQ/audio');
-    expect(response.status).toBe(404);
-    expect(response.body.error.code).toBe('AUDIO_NOT_READY');
+  it('prepares the audio on demand when the stream reaches an instance without it', async () => {
+    let downloads = 0;
+    const app = await buildApp({
+      tools: makeTools({
+        downloadYoutube: async (videoId, directory) => {
+          downloads += 1;
+          const path = join(directory, `${videoId}.m4a`);
+          await writeFile(path, 'audio');
+          return path;
+        },
+      }),
+    });
+
+    const first = await request(app).get('/api/youtube/dQw4w9WgXcQ/audio');
+    expect(first.status).toBe(200);
+    expect(Buffer.from(first.body).toString()).toBe('audio');
+    expect(downloads).toBe(1);
+
+    const second = await request(app).get('/api/youtube/dQw4w9WgXcQ/audio');
+    expect(second.status).toBe(200);
+    expect(downloads).toBe(1);
   });
 
   it('rejects invalid video identifiers', async () => {

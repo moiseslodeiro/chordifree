@@ -45,7 +45,8 @@ Las fechas son las de la documentación (`2026-11-16`) salvo que el código indi
   tras responder a la petición.
 - **Decisión:** El API y el analyzer usan Cloud Run con `min_instance_count=0`; el API usa
   facturación por solicitud. Cada análisis se ejecuta como Cloud Run Job y su estado/upload
-  temporal se guarda en Firestore. Se limita cada ejecución a una tarea y el API a una instancia.
+  temporal se guarda en Firestore. Se limita cada ejecución a una tarea; el API puede escalar
+  hasta `server_max_instances` (por defecto 2) y el analyzer se mantiene en una instancia.
 - **Alternativas:** VM siempre encendida; Kubernetes; Cloud Functions; mantener la cola en el
   proceso del API.
 - **Consecuencias:** El API escala a cero y los Jobs solo consumen recursos al analizar. Un fallo
@@ -122,8 +123,9 @@ Las fechas son las de la documentación (`2026-11-16`) salvo que el código indi
   análisis se ejecuta como Cloud Run Job (ADR-004).
 - **Alternativas:** Cloud Tasks + Firestore; BullMQ + Redis; cola en SQLite.
 - **Consecuencias:** Cero infraestructura extra en local y código simple. En online los jobs ya
-  no se pierden al reiniciar y el API puede escalar; la caché de audio y los stems siguen siendo
-  locales a una instancia.
+  no se pierden al reiniciar y el API puede escalar; la caché temporal de audio se prepara bajo
+  demanda en la instancia que atiende el stream y los stems siguen siendo locales a una
+  instancia (solo escritorio).
 
 ## ADR-012 — Sin load balancer ni IAP
 
