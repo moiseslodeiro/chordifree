@@ -51,7 +51,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: bash -n deploy/gcp/deploy.sh deploy/gcp/bootstrap-state.sh deploy/gcp/backup-firestore.sh
+      - run: |
+          for script in deploy/gcp/deploy.sh deploy/gcp/bootstrap-state.sh deploy/gcp/backup-firestore.sh; do
+            bash -n "$script"
+          done
       - run: bash deploy/gcp/tests/bootstrap-state.test.sh
 
   terraform:

@@ -43,8 +43,8 @@ assert_log() {
 LOGFILE="$LOG" FAKE_BUCKET_MISSING=1 PATH="$TMP/bin:$PATH" \
   bash "$TMP/bootstrap-state.sh" >/dev/null
 assert_log "gcloud storage buckets describe gs://demo-proj-chordifree-tfstate --project demo-proj"
-assert_log "gcloud storage buckets create gs://demo-proj-chordifree-tfstate --project demo-proj --location europe-west1 --uniform-bucket-level-access --default-storage-class=STANDARD"
-assert_log "gcloud storage buckets update gs://demo-proj-chordifree-tfstate --project demo-proj --versioning"
+assert_log "gcloud storage buckets create gs://demo-proj-chordifree-tfstate --project demo-proj --location europe-west1 --uniform-bucket-level-access --default-storage-class=STANDARD --public-access-prevention"
+assert_log "gcloud storage buckets update gs://demo-proj-chordifree-tfstate --project demo-proj --versioning --public-access-prevention"
 assert_log "terraform init -input=false -migrate-state -force-copy"
 grep -Fq 'bucket = "demo-proj-chordifree-tfstate"' "$TMP/backend.tf"
 grep -Fq 'prefix = "chordifree"' "$TMP/backend.tf"
@@ -66,5 +66,19 @@ LOGFILE="$LOG" TFSTATE_BUCKET=custom-state TFSTATE_PREFIX=team PATH="$TMP/bin:$P
 assert_log "gcloud storage buckets describe gs://custom-state --project demo-proj"
 grep -Fq 'bucket = "custom-state"' "$TMP/backend.tf"
 grep -Fq 'prefix = "team"' "$TMP/backend.tf"
+
+# Without overrides, an existing backend.tf is preserved.
+: > "$LOG"
+LOGFILE="$LOG" PATH="$TMP/bin:$PATH" bash "$TMP/bootstrap-state.sh" >/dev/null
+assert_log "gcloud storage buckets describe gs://custom-state --project demo-proj"
+grep -Fq 'bucket = "custom-state"' "$TMP/backend.tf"
+
+# A local state must not overwrite existing remote state.
+echo '{}' > "$TMP/terraform.tfstate"
+if LOGFILE="$LOG" PATH="$TMP/bin:$PATH" bash "$TMP/bootstrap-state.sh" >/dev/null 2>&1; then
+  echo "The script should refuse to overwrite remote state with a local state" >&2
+  exit 1
+fi
+rm "$TMP/terraform.tfstate"
 
 echo "bootstrap-state.sh tests passed"
