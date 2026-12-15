@@ -66,6 +66,13 @@ describe('SectionsPanel', () => {
     ]);
   });
 
+  it('hides the loop control when no loop handler is provided', () => {
+    render(<SectionsPanel sections={sections} currentTime={0} onSeek={vi.fn()} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByText('Secciones'));
+
+    expect(screen.queryByRole('button', { name: 'Repetir Estrofa' })).not.toBeInTheDocument();
+  });
+
   it('requests a loop for a section', () => {
     const onLoopSection = vi.fn();
     render(
