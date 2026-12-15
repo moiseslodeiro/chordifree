@@ -45,6 +45,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @chordifree/server test
 
+  deploy-scripts:
+    name: Deploy scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash -n deploy/gcp/deploy.sh deploy/gcp/bootstrap-state.sh deploy/gcp/backup-firestore.sh
+      - run: bash deploy/gcp/tests/bootstrap-state.test.sh
+
   analyzer:
     name: Analyzer tests
     runs-on: ubuntu-latest
