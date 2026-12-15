@@ -47,3 +47,18 @@ output "firestore_backup_service_account" {
   description = "Service account used by the Cloud Scheduler Firestore export."
   value       = google_service_account.firestore_backup.email
 }
+
+output "firestore_backup_job" {
+  description = "Cloud Scheduler job that exports Firestore every day."
+  value       = google_cloud_scheduler_job.firestore_backup.name
+}
+
+output "firestore_backup_prefix" {
+  description = "Prefix inside the backup bucket used by the scheduled export."
+  value       = var.name_prefix
+}
+
+output "region" {
+  description = "Region of the Cloud Run and Cloud Scheduler resources."
+  value       = var.region
+}

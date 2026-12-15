@@ -96,18 +96,23 @@ bucket lifecycle deletes backups older than `firestore_backup_retention_days` (d
 Check the scheduler and the latest export:
 
 ```bash
-gcloud scheduler jobs describe chordifree-firestore-backup --location europe-west1
-gcloud storage ls "$(terraform -chdir=deploy/gcp output -raw firestore_backup_bucket)/chordifree" | tail
+# Run from the repository root
+gcloud scheduler jobs describe "$(terraform -chdir=deploy/gcp output -raw firestore_backup_job)" \
+  --location "$(terraform -chdir=deploy/gcp output -raw region)"
+gcloud storage ls "gs://$(terraform -chdir=deploy/gcp output -raw firestore_backup_bucket)/$(terraform -chdir=deploy/gcp output -raw firestore_backup_prefix)" | tail
 ```
+
+The scheduler job retries transient failures, and a Cloud Monitoring alert emails the operator
+when the job reports an error.
 
 For an extra export before risky changes:
 
 ```bash
 cd deploy/gcp
-./backup-firestore.sh gs://$(terraform output -raw firestore_backup_bucket)/chordifree/$(date -u +%Y-%m-%dT%H-%M-%SZ)
+./backup-firestore.sh gs://$(terraform output -raw firestore_backup_bucket)/$(terraform output -raw firestore_backup_prefix)/$(date -u +%Y-%m-%dT%H-%M-%SZ)
 
 # Restore from an export prefix (replace the timestamp directory printed by the export)
-gcloud firestore import gs://<bucket>/chordifree/<timestamp> \
+gcloud firestore import gs://<bucket>/<prefix>/<timestamp> \
   --project "$(terraform output -raw project_id)" \
   --database "$(terraform output -raw firestore_database)"
 ```

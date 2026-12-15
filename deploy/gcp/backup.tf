@@ -28,6 +28,8 @@ resource "google_service_account" "firestore_backup" {
   project      = var.project_id
   account_id   = "${var.name_prefix}-backup"
   display_name = "Chordifree Firestore backup"
+
+  depends_on = [google_project_service.services]
 }
 
 resource "google_project_iam_member" "firestore_backup_export" {
@@ -38,7 +40,13 @@ resource "google_project_iam_member" "firestore_backup_export" {
 
 resource "google_storage_bucket_iam_member" "firestore_backup_writer" {
   bucket = google_storage_bucket.firestore_backups.name
-  role   = "roles/storage.admin"
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.firestore_backup.email}"
+}
+
+resource "google_storage_bucket_iam_member" "firestore_backup_bucket_reader" {
+  bucket = google_storage_bucket.firestore_backups.name
+  role   = "roles/storage.legacyBucketReader"
   member = "serviceAccount:${google_service_account.firestore_backup.email}"
 }
 
@@ -59,6 +67,14 @@ resource "google_cloud_scheduler_job" "firestore_backup" {
   time_zone        = "UTC"
   attempt_deadline = "600s"
 
+  retry_config {
+    retry_count          = 5
+    max_retry_duration   = "1800s"
+    min_backoff_duration = "5s"
+    max_backoff_duration = "3600s"
+    max_doublings        = 5
+  }
+
   http_target {
     http_method = "POST"
     uri         = "https://firestore.googleapis.com/v1/projects/${var.project_id}/databases/${var.firestore_database}:exportDocuments"
@@ -78,6 +94,7 @@ resource "google_cloud_scheduler_job" "firestore_backup" {
     google_project_service.services,
     google_project_iam_member.firestore_backup_export,
     google_storage_bucket_iam_member.firestore_backup_writer,
+    google_storage_bucket_iam_member.firestore_backup_bucket_reader,
     google_service_account_iam_member.firestore_backup_scheduler,
   ]
 }

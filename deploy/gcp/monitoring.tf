@@ -96,6 +96,28 @@ resource "google_monitoring_uptime_check_config" "server" {
   }
 }
 
+resource "google_monitoring_alert_policy" "firestore_backup_failures" {
+  project      = var.project_id
+  display_name = "${var.name_prefix}: Firestore backup failure"
+  combiner     = "OR"
+  severity     = "ERROR"
+  enabled      = true
+
+  conditions {
+    display_name = "Cloud Scheduler backup job failed"
+    condition_matched_log {
+      filter = "resource.type=\"cloud_scheduler_job\" AND resource.labels.job_name=\"${google_cloud_scheduler_job.firestore_backup.name}\" AND severity=\"ERROR\""
+    }
+  }
+
+  notification_channels = [google_monitoring_notification_channel.email.id]
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "The daily Firestore backup scheduler job reported an error. Check the Cloud Scheduler logs and `gcloud scheduler jobs describe ${google_cloud_scheduler_job.firestore_backup.name} --location ${var.region}`."
+  }
+}
+
 resource "google_monitoring_alert_policy" "uptime" {
   project      = var.project_id
   display_name = "${var.name_prefix}: health check"
