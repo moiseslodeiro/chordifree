@@ -78,7 +78,7 @@ export function SongPracticeControls({
 
   return (
     <>
-      <div className="sticky top-0 z-30 -mx-1 bg-page/90 px-1 py-1 backdrop-blur-sm">
+      <div className="sticky top-0 z-30 bg-page/90 py-1 backdrop-blur-sm">
         <Transport
           adapter={adapter}
           clock={clock}
@@ -88,7 +88,7 @@ export function SongPracticeControls({
           loopEnabled={loopEnabled}
         />
       </div>
-      <div className="song-controls space-y-2">
+      <div className="song-controls space-y-2" style={{ marginTop: '0.25rem' }}>
         <PracticePanel
           onOpenChange={(open) => {
             if (!open) onMicEnabledChange(false);
