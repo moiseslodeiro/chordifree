@@ -19,7 +19,7 @@ fi
 
 TAG="${TAG:-$(git -C "$ROOT" rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M%S)}"
 
-if [[ ! -f backend.tf ]]; then
+if [[ ! -f backend.tf || -n "${TFSTATE_BUCKET:-}" || -n "${TFSTATE_PREFIX:-}" ]]; then
   ./bootstrap-state.sh
 else
   terraform init -input=false

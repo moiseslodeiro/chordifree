@@ -120,7 +120,8 @@ cd deploy/gcp
 
 gcloud storage ls --all-versions "gs://<bucket>/chordifree/default.tfstate"
 gcloud storage cp "gs://<bucket>/chordifree/default.tfstate#<generation>" ./default.tfstate.old
-terraform state push ./default.tfstate.old
+# The old state has a lower serial than the current one, so Terraform requires -force.
+terraform state push -force ./default.tfstate.old
 rm ./default.tfstate.old
 ```
 

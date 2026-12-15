@@ -53,8 +53,7 @@ gcloud storage buckets update "gs://${BUCKET}" \
   --project "$PROJECT_ID" \
   --versioning >/dev/null
 
-if [[ ! -f backend.tf ]]; then
-  cat > backend.tf <<EOF
+cat > backend.tf <<EOF
 terraform {
   backend "gcs" {
     bucket = "${BUCKET}"
@@ -62,8 +61,7 @@ terraform {
   }
 }
 EOF
-  echo "Wrote backend.tf for gs://${BUCKET}/${PREFIX}"
-fi
+echo "Wrote backend.tf for gs://${BUCKET}/${PREFIX}"
 
 # Migrates a local terraform.tfstate to the bucket on the first run; with no
 # local state this only initializes the remote backend.

@@ -59,8 +59,7 @@ if grep -Fq "buckets create" "$LOG"; then
 fi
 assert_log "gcloud storage buckets update gs://demo-proj-chordifree-tfstate --project demo-proj --versioning"
 
-# Overrides pick a custom bucket and prefix in a fresh workspace.
-rm -f "$TMP/backend.tf"
+# Overrides pick a custom bucket and prefix even when backend.tf already exists.
 : > "$LOG"
 LOGFILE="$LOG" TFSTATE_BUCKET=custom-state TFSTATE_PREFIX=team PATH="$TMP/bin:$PATH" \
   bash "$TMP/bootstrap-state.sh" >/dev/null
