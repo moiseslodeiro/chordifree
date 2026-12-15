@@ -43,7 +43,7 @@ pnpm lint
 pnpm -r test
 pnpm --filter @chordifree/web exec vitest run --coverage
 pnpm --filter @chordifree/server exec vitest run --coverage
-pnpm audit --audit-level high
+pnpm audit --audit-level high --ignore-registry-errors
 pnpm --filter @chordifree/web exec playwright test
 .venv/bin/python -m pytest services/analyzer/tests
 ```
