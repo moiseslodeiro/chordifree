@@ -75,7 +75,8 @@ musician for musicians.
 - Local-first storage by default; shared songs stay unfiled; the analysis cache can be
   inspected and cleared.
 - Online storage is a per-user snapshot in Firestore; the browser merges it with the local
-  copy by song source and `updatedAt`. Cloud data can be deleted from the account menu.
+  copy by song source and `updatedAt`. Writes carry the server revision, so a second device
+  merges and retries instead of overwriting. Cloud data can be deleted from the account menu.
 - YouTube on cloud hosts is best-effort: YouTube often blocks datacenter/Cloud Run IPs. The
   optional residential extractor or the audio-upload path avoids the block.
 - Constraints: the analyzer needs Essentia and ONNX Runtime; the voice/instrumental model

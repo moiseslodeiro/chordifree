@@ -3,10 +3,12 @@ import type {
   AccessEntry,
   AuthConfig,
   AuthMe,
+  CloudLibraryCurrent,
   CloudLibrarySnapshot,
   DeleteAccountResult,
   RuntimeConfig,
 } from '@chordifree/contracts';
+import { CloudLibraryConflictError } from './cloud-conflict';
 import type {
   AnalysisLogEntry,
   AnalysisResult,
@@ -226,20 +228,40 @@ export async function getCloudLibrary(signal?: AbortSignal): Promise<CloudLibrar
   return {
     songs: Array.isArray(body.songs) ? body.songs : [],
     setlists: Array.isArray(body.setlists) ? body.setlists : [],
+    revision: typeof body.revision === 'string' ? body.revision : '',
     ...(body.updatedAt ? { updatedAt: body.updatedAt } : {}),
   };
 }
 
-export async function saveCloudLibrary(snapshot: {
-  songs: Song[];
-  setlists: Setlist[];
-}): Promise<void> {
+function parseCloudCurrent(value: unknown): CloudLibraryCurrent | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<CloudLibraryCurrent>;
+  if (!Array.isArray(candidate.songs) || !Array.isArray(candidate.setlists)) return null;
+  if (typeof candidate.revision !== 'string') return null;
+  return { songs: candidate.songs, setlists: candidate.setlists, revision: candidate.revision };
+}
+
+/**
+ * Writes the snapshot only if `baseRevision` is still the server revision. A
+ * stale write throws `CloudLibraryConflictError` carrying the server snapshot
+ * so the caller can merge and retry.
+ */
+export async function saveCloudLibrary(
+  snapshot: { songs: Song[]; setlists: Setlist[] },
+  baseRevision: string,
+): Promise<{ revision: string }> {
   const response = await fetch('/api/cloud/library', {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(snapshot),
+    body: JSON.stringify({ ...snapshot, baseRevision }),
   });
-  await parseResponse<{ saved: boolean }>(response);
+  if (response.status === 409) {
+    const body = (await response.json().catch(() => null)) as { current?: unknown } | null;
+    const current = parseCloudCurrent(body?.current);
+    if (current) throw new CloudLibraryConflictError(current);
+  }
+  const body = await parseResponse<{ saved: boolean; revision?: string }>(response);
+  return { revision: typeof body.revision === 'string' ? body.revision : baseRevision };
 }
 
 /** Deletes the signed-in user's cloud library (and their access if they are not an admin). */

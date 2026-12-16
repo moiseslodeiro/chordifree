@@ -6,7 +6,7 @@ Escala: probabilidad e impacto `Baja / Media / Alta`; nivel = combinación cuali
 |---|---|---|---|---|---|---|---|
 | RT-001 | Un deploy o reinicio pierde jobs y audio temporal en curso | Alta | Medio | Alto | Persistir jobs en Firestore + Cloud Tasks; audio en GCS | Server / Cloud Run | Aceptado |
 | RT-002 | El límite de 1 instancia satura el servidor con varios usuarios | Media | Alto | Alto | Cola externa + estado compartido; cuotas por usuario | Server | Aceptado |
-| RT-003 | El snapshot completo pisa cambios de otro dispositivo | Media | Medio | Medio | Revisión/ETag o escrituras por canción/setlist | Cloud library | Pendiente |
+| RT-003 | El snapshot completo pisa cambios de otro dispositivo | Media | Medio | Medio | `revision` + `baseRevision`: el `PUT` obsoleto recibe `409` con el snapshot actual y la SPA fusiona y reintenta | Cloud library | Mitigado |
 | RT-004 | yt-dlp deja de funcionar por cambios de YouTube | Alta | Medio | Alto | Actualizar yt-dlp con pin; tests de humo; fallback a subida | Media / analysis | Mitigado parcial |
 | RT-005 | El cliente OAuth o el origen autorizado están mal configurados | Media | Medio | Medio | Guía de despliegue, checklist y mensajes de error claros | Auth / OAuth | Mitigado |
 | RT-006 | Cold start del analyzer supera el timeout percibido | Media | Medio | Medio | Startup probe, 4 GiB, reintento de la SPA | Analyzer / Cloud Run | Mitigado parcial |

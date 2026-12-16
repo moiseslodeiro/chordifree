@@ -156,6 +156,7 @@ Solo disponibles si `AUTH_MODE=google` y el usuario está permitido.
 
 ```json
 {
+  "revision": "3f1c2a9e-0d7b-4c55-9a51-6f2f1c7d8e10",
   "songs": [
     {
       "id": "song-1",
@@ -178,20 +179,29 @@ Solo disponibles si `AUTH_MODE=google` y el usuario está permitido.
 }
 ```
 
+`revision` es una cadena opaca: `""` si el usuario nunca guardó, y cambia con cada escritura.
+El cliente debe devolverla como `baseRevision` en el `PUT`.
+
 **Errores:** `401 UNAUTHENTICATED`, `403 NOT_ALLOWED`, `404 CLOUD_DISABLED`.
 
 ### `PUT /api/cloud/library`
 
-Reemplaza el snapshot completo del usuario.
+Reemplaza el snapshot completo del usuario. La escritura solo se aplica si `baseRevision`
+coincide con la revisión guardada; si otro dispositivo escribió antes, responde `409` con el
+snapshot actual en lugar de pisarlo.
 
 **Request**
 
 ```json
 {
+  "baseRevision": "3f1c2a9e-0d7b-4c55-9a51-6f2f1c7d8e10",
   "songs": [ { "id": "song-1", "title": "Demo", "updatedAt": "..." } ],
   "setlists": [ { "id": "list-1", "name": "Ensayo", "songIds": ["song-1"], "createdAt": "...", "updatedAt": "..." } ]
 }
 ```
+
+`baseRevision` es opcional y vale `""` por defecto (biblioteca aún sin guardar). Un cliente
+antiguo que no lo envíe recibe `409` en cuanto la biblioteca tenga datos, nunca la sobrescribe.
 
 Límites: hasta 2000 canciones y 500 setlists. Los campos mínimos se validan con Zod; el resto
 se conserva (`passthrough`).
@@ -199,10 +209,27 @@ se conserva (`passthrough`).
 **Respuesta 200**
 
 ```json
-{ "saved": true, "songs": 1, "setlists": 1 }
+{ "saved": true, "songs": 1, "setlists": 1, "revision": "8a4d0c21-..." }
 ```
 
-**Errores:** `400 INVALID_REQUEST`, `401 UNAUTHENTICATED`, `404 CLOUD_DISABLED`.
+**Respuesta 409 (conflicto)**
+
+```json
+{
+  "error": { "code": "CONFLICT", "message": "The library changed on another device. Merge and retry." },
+  "current": {
+    "revision": "8a4d0c21-...",
+    "songs": [ { "id": "song-1", "title": "Demo", "updatedAt": "..." } ],
+    "setlists": []
+  }
+}
+```
+
+La SPA fusiona `current` con su copia local y reintenta con `current.revision` (máximo 3
+intentos). Si los agota, muestra `cloud.error` y deja la biblioteca local intacta.
+
+**Errores:** `400 INVALID_REQUEST`, `401 UNAUTHENTICATED`, `403 NOT_ALLOWED`, `404 CLOUD_DISABLED`,
+`409 CONFLICT`.
 
 ## Análisis
 
