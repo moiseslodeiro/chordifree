@@ -77,55 +77,59 @@ export function SongPracticeControls({
   }
 
   return (
-    <div className="song-controls space-y-2">
-      <Transport
-        adapter={adapter}
-        clock={clock}
-        duration={duration}
-        loopA={loopA}
-        loopB={loopB}
-        loopEnabled={loopEnabled}
-      />
-      <PracticePanel
-        onOpenChange={(open) => {
-          if (!open) onMicEnabledChange(false);
-        }}
-      >
-        <PracticeBar
+    <>
+      <div className="sticky top-0 z-30 bg-page/90 py-1 backdrop-blur-sm">
+        <Transport
           adapter={adapter}
           clock={clock}
-          beats={beats}
-          beatsPerBar={beatsPerBar}
           duration={duration}
           loopA={loopA}
           loopB={loopB}
           loopEnabled={loopEnabled}
-          onLoopAChange={onLoopAChange}
-          onLoopBChange={onLoopBChange}
-          onLoopEnabledChange={onLoopEnabledChange}
-          markMode={markMode}
-          onMarkModeChange={onMarkModeChange}
-          manualBpm={manualBpm}
-          onManualBpmChange={onBpmChange}
-          embedded
-          trailing={
-            <MicToggle enabled={micEnabled} onToggle={() => onMicEnabledChange(!micEnabled)} />
-          }
         />
-        {micEnabled ? (
-          <MicPractice
-            status={micStatus}
-            target={micTarget}
-            detected={micDetected}
-            hit={micHit}
-            hitCount={micHitCount}
-            totalChords={totalChords}
-            notation={notation}
-            accidental={accidental}
-            onReset={onMicReset}
+      </div>
+      <div className="song-controls space-y-2" style={{ marginTop: '0.25rem' }}>
+        <PracticePanel
+          onOpenChange={(open) => {
+            if (!open) onMicEnabledChange(false);
+          }}
+        >
+          <PracticeBar
+            adapter={adapter}
+            clock={clock}
+            beats={beats}
+            beatsPerBar={beatsPerBar}
+            duration={duration}
+            loopA={loopA}
+            loopB={loopB}
+            loopEnabled={loopEnabled}
+            onLoopAChange={onLoopAChange}
+            onLoopBChange={onLoopBChange}
+            onLoopEnabledChange={onLoopEnabledChange}
+            markMode={markMode}
+            onMarkModeChange={onMarkModeChange}
+            manualBpm={manualBpm}
+            onManualBpmChange={onBpmChange}
+            embedded
+            trailing={
+              <MicToggle enabled={micEnabled} onToggle={() => onMicEnabledChange(!micEnabled)} />
+            }
           />
-        ) : null}
-      </PracticePanel>
-    </div>
+          {micEnabled ? (
+            <MicPractice
+              status={micStatus}
+              target={micTarget}
+              detected={micDetected}
+              hit={micHit}
+              hitCount={micHitCount}
+              totalChords={totalChords}
+              notation={notation}
+              accidental={accidental}
+              onReset={onMicReset}
+            />
+          ) : null}
+        </PracticePanel>
+      </div>
+    </>
   );
 }

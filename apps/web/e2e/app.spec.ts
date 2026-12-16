@@ -815,6 +815,30 @@ test.describe('full flow', () => {
     }
   });
 
+  test('keeps the transport visible while scrolling the song', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await analyze(page);
+
+    const play = page.getByRole('button', { name: 'Reproducir' });
+    await page.evaluate(async () => {
+      window.scrollTo(0, 0);
+      await new Promise(requestAnimationFrame);
+    });
+    const before = await play.boundingBox();
+    const scrollY = await page.evaluate(async () => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise(requestAnimationFrame);
+      return window.scrollY;
+    });
+    expect(scrollY).toBeGreaterThan(0);
+    await expect(play).toBeInViewport();
+    const box = await play.boundingBox();
+    expect(before).not.toBeNull();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeLessThan(before!.y);
+  });
+
   test('changes instrument, switches views and keeps the two-column layout', async ({ page }) => {
     await analyze(page);
 
