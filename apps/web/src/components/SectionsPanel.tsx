@@ -11,6 +11,7 @@ interface SectionsPanelProps {
   currentTime: number;
   onSeek: (time: number) => void;
   onChange: (sections: SongSection[]) => void;
+  onLoopSection?: (section: SongSection) => void;
 }
 
 /** Label shown to the user: the known ones translated, custom ones as-is. */
@@ -24,7 +25,13 @@ function displayLabel(label: string, t: (key: MessageKey) => string): string {
  * Song structure list in the tools rail: click to jump, rename or remove each
  * section, and navigate with the previous/next buttons while playing.
  */
-export function SectionsPanel({ sections, currentTime, onSeek, onChange }: SectionsPanelProps) {
+export function SectionsPanel({
+  sections,
+  currentTime,
+  onSeek,
+  onChange,
+  onLoopSection,
+}: SectionsPanelProps) {
   const t = useT();
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
@@ -154,6 +161,18 @@ export function SectionsPanel({ sections, currentTime, onSeek, onChange }: Secti
                           {formatTime(section.start)} – {formatTime(section.end)}
                         </span>
                       </button>
+                      {onLoopSection ? (
+                        <button
+                          type="button"
+                          className="tool-chip shrink-0"
+                          aria-label={t('sections.loop', {
+                            label: displayLabel(section.label, t),
+                          })}
+                          onClick={() => onLoopSection(section)}
+                        >
+                          ↻
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="tool-chip shrink-0"
