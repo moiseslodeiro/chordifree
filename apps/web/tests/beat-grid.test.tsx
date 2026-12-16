@@ -19,7 +19,7 @@ const twentyFourBeats = Array.from({ length: 24 }, (_, index) => index);
 function setup({
   beats = eightBeats,
   view = 'beats' as GridView,
-  onSeek = vi.fn(),
+  onSeek = vi.fn<(time: number) => void>(),
   duration,
   loopA = null,
   loopB = null,
@@ -28,7 +28,7 @@ function setup({
 }: {
   beats?: number[];
   view?: GridView;
-  onSeek?: ReturnType<typeof vi.fn>;
+  onSeek?: (time: number) => void;
   duration?: number;
   loopA?: number | null;
   loopB?: number | null;

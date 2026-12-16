@@ -34,5 +34,15 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      thresholds: {
+        statements: 75,
+        branches: 68,
+        functions: 75,
+        lines: 77,
+      },
+    },
   },
 });
