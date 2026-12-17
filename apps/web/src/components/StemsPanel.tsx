@@ -11,6 +11,7 @@ interface StemsPanelProps {
   midiBusy: boolean;
   mixActive: boolean;
   mixBusy: boolean;
+  mixDownloading?: boolean;
   gains: Record<string, number>;
   muted: Record<string, boolean>;
   solo: string | null;
@@ -23,6 +24,7 @@ interface StemsPanelProps {
   onMuteChange: (stem: string, muted: boolean) => void;
   onSoloChange: (stem: string | null) => void;
   onDownloadStem: (stem: string) => void;
+  onDownloadMix?: () => void;
   onDownloadMidi: () => void;
   onRetry: () => void;
   onUninstall: () => void;
@@ -46,6 +48,7 @@ export function StemsPanel({
   midiBusy,
   mixActive,
   mixBusy,
+  mixDownloading = false,
   gains,
   muted,
   solo,
@@ -58,6 +61,7 @@ export function StemsPanel({
   onMuteChange,
   onSoloChange,
   onDownloadStem,
+  onDownloadMix,
   onDownloadMidi,
   onRetry,
   onUninstall,
@@ -211,6 +215,16 @@ export function StemsPanel({
                 })}
               </ul>
               <p className="text-[0.65rem] leading-relaxed text-ink3">{t('stems.mixHint')}</p>
+              {onDownloadMix ? (
+                <button
+                  type="button"
+                  className="btn min-h-0 w-full justify-center px-3 py-1.5 text-xs"
+                  onClick={onDownloadMix}
+                  disabled={mixDownloading}
+                >
+                  {mixDownloading ? t('stems.mixDownloading') : t('stems.downloadMix')}
+                </button>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-2">

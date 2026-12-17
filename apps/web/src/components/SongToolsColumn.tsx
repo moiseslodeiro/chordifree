@@ -46,12 +46,14 @@ export interface SongToolsColumnProps {
   stemError: string | null;
   stemMidiBusy: boolean;
   mixBusy: boolean;
+  mixDownloading: boolean;
   uninstalling: boolean;
   onToggleMix: (active: boolean) => void;
   onStemGainChange: (stem: string, value: number) => void;
   onStemMuteChange: (stem: string, muted: boolean) => void;
   onStemSoloChange: (stem: string | null) => void;
   onDownloadStem: (stem: string) => void;
+  onDownloadMix: () => void;
   onDownloadStemMidi: () => void;
   onUninstallStems: () => void;
   onOpenStems: () => void;
@@ -100,12 +102,14 @@ export function SongToolsColumn({
   stemError,
   stemMidiBusy,
   mixBusy,
+  mixDownloading,
   uninstalling,
   onToggleMix,
   onStemGainChange,
   onStemMuteChange,
   onStemSoloChange,
   onDownloadStem,
+  onDownloadMix,
   onDownloadStemMidi,
   onUninstallStems,
   onOpenStems,
@@ -184,6 +188,7 @@ export function SongToolsColumn({
               midiBusy={stemMidiBusy}
               mixActive={mixActive}
               mixBusy={mixBusy}
+              mixDownloading={mixDownloading}
               gains={stemGains}
               muted={stemMuted}
               solo={stemSolo}
@@ -196,6 +201,7 @@ export function SongToolsColumn({
               onMuteChange={onStemMuteChange}
               onSoloChange={onStemSoloChange}
               onDownloadStem={onDownloadStem}
+              onDownloadMix={onDownloadMix}
               onDownloadMidi={onDownloadStemMidi}
               onRetry={() => void stems.separate()}
               onUninstall={onUninstallStems}

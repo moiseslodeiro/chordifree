@@ -25,6 +25,7 @@ import { fetchLyrics } from '../lib/api';
 import { buildChordPro, downloadChordPro } from '../lib/chordpro';
 import { buildMusicXml, downloadMusicXml } from '../lib/score';
 import { buildMidi, downloadMidi, type MidiOverrides } from '../lib/midi';
+import { downloadStemMix } from '../lib/stem-mix-export';
 import { downloadStem, getStemNotes, prepareStemAudio, uninstallStems } from '../lib/api';
 import { useStems } from '../hooks/useStems';
 import { stemMixGains } from '../player/stem-mixer';
@@ -160,6 +161,7 @@ export function SongView({
   const [stemMuted, setStemMuted] = useState<Record<string, boolean>>({});
   const [stemSolo, setStemSolo] = useState<string | null>(null);
   const [stemMidiBusy, setStemMidiBusy] = useState(false);
+  const [stemMixDownloading, setStemMixDownloading] = useState(false);
   const [stemError, setStemError] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState(false);
   const stemUrlsRef = useRef<string[]>([]);
@@ -492,6 +494,7 @@ export function SongView({
     setStemGains({});
     setStemMuted({});
     setStemSolo(null);
+    setStemMixDownloading(false);
     setStemError(null);
   }, [song.id]);
 
@@ -566,6 +569,21 @@ export function SongView({
 
   const changeStemSolo = (stem: string | null) => {
     setStemSolo(stem);
+  };
+
+  const downloadStemMixFile = async () => {
+    if (!stemMix || stemMixDownloading) return;
+    setStemMixDownloading(true);
+    setStemError(null);
+    const base =
+      song.title.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'chordifree';
+    try {
+      await downloadStemMix(stemMix.stems, effectiveStemGains, `${base}-mix.wav`);
+    } catch {
+      setStemError(t('stems.mixDownloadFailed'));
+    } finally {
+      setStemMixDownloading(false);
+    }
   };
 
   const uninstallPlugin = async () => {
@@ -1031,12 +1049,14 @@ export function SongView({
           stemError={stemError}
           stemMidiBusy={stemMidiBusy}
           mixBusy={mixBusy}
+          mixDownloading={stemMixDownloading}
           uninstalling={uninstalling}
           onToggleMix={(active) => void toggleMix(active)}
           onStemGainChange={changeStemGain}
           onStemMuteChange={changeStemMute}
           onStemSoloChange={changeStemSolo}
           onDownloadStem={downloadStemByName}
+          onDownloadMix={() => void downloadStemMixFile()}
           onDownloadStemMidi={() => void downloadStemMidi()}
           onUninstallStems={() => void uninstallPlugin()}
           onOpenStems={onOpenStems}

@@ -140,6 +140,13 @@ describe('StemsPanel', () => {
     expect(props.onMuteChange).toHaveBeenCalledWith('instrumental', false);
   });
 
+  it('downloads the current mix when pressing the download button', () => {
+    const onDownloadMix = vi.fn();
+    renderPanel({ job: done, mixActive: true, onDownloadMix });
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar mezcla' }));
+    expect(onDownloadMix).toHaveBeenCalledTimes(1);
+  });
+
   it('switches between the original and the mix', () => {
     const props = renderPanel({ job: done });
     fireEvent.click(screen.getByRole('button', { name: 'Mezclar pistas' }));
