@@ -1,3 +1,68 @@
+# Chordifree 0.5.5
+
+Sticky transport, a quieter and more accessible session sheet, chord reduction that keeps
+chords at their real times, and stems ready out of the box in local mode.
+
+## Highlights
+
+- **Sticky transport**: the play/seek/position bar stays visible while scrolling a long sheet
+  and now sits below the song actions menu, which no longer opens behind the timeline.
+- **No jump on open**: opening a song no longer auto-scrolls to the timeline before playback;
+  the initial active row is shown without moving the page.
+- **Chord reduction keeps positions**: normal and maximum reduction keep every remaining chord
+  at its original start and end time, so reducing passing chords no longer shifts labels to
+  earlier beats; maximum reduction keeps the dominant chord and its leading chord at their
+  original spans instead of rebuilding a bar.
+- **Accessibility and details**: the meter selector shows a visible focus ring, section rename
+  inputs have an accessible name, summaries and footer links meet a 24 px target, functional
+  mono labels are larger, the theme-aware logo is a single sized image, and the unknown-error
+  message gives a cause and a next step.
+- **Local stems by default**: local mode uses `~/.local/share/chordifree/stems` with the bundled
+  `services/stems-plugin` source, so **Stems** appears in the header and the install card on
+  YouTube songs without extra environment variables. `STEMS_*` overrides still win.
+
+## Upgrade notes
+
+- No data migration is needed: existing songs, setlists, analysis jobs and caches keep working.
+- Local web installs now default the stems installer to `~/.local/share/chordifree/stems`;
+  existing plugin folders and `STEMS_PLUGIN_DIR` / `STEMS_SETUP_DIR` / `STEMS_PLUGIN_SOURCE`
+  values take precedence. The first install still downloads the Demucs weights.
+- No new runtime dependencies.
+
+## Web
+
+The public build at <https://moiseslodeiro.github.io/chordifree/> remains local-only.
+Online mode is available when the API and Google OAuth are configured.
+
+## Desktop
+
+The installers are built from the tagged commit. They bundle the local analyzer, ffmpeg and the
+ONNX models; the stems plugin is not bundled, see `docs/STEMS_PLUGIN.md`.
+
+### Windows
+
+- Download `chordifree-0.5.5-setup.exe`.
+- Verify `SHA256SUMS.txt` before running it.
+- SmartScreen: **More info → Run anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/WINDOWS_INSTALL.md>
+
+### macOS
+
+- Apple Silicon: `chordifree-0.5.5-arm64.dmg`
+- Verify `SHA256SUMS.txt` before opening it.
+- The app is ad-hoc signed, not notarized. If Gatekeeper blocks it, open **System
+  Settings → Privacy & Security → Open Anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/MACOS_INSTALL.md>
+
+### Linux
+
+- `chordifree-0.5.5-x86_64.AppImage` or `chordifree-0.5.5-amd64.deb`
+- Verify `SHA256SUMS.txt` before running it.
+- The AppImage may need FUSE (`libfuse2` or `libfuse2t64`); the `.deb` installs with `apt`.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/LINUX_INSTALL.md>
+
+Code signing, notarization and automatic installation of updates are not available yet.
+
 # Chordifree 0.5.4
 
 Play controls where they belong on phones and tablets, plus a documented origin for hosted
