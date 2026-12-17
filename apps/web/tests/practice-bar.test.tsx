@@ -34,6 +34,7 @@ function Harness({
   const [loopA, setLoopA] = useState<number | null>(initialA);
   const [loopB, setLoopB] = useState<number | null>(initialB);
   const [loopEnabled, setLoopEnabled] = useState(initialLoop);
+  const [metronome, setMetronome] = useState(false);
   const [markMode, setMarkMode] = useState<'a' | 'b' | null>(null);
   const [manualBpm, setManualBpm] = useState(90);
 
@@ -47,6 +48,8 @@ function Harness({
       loopA={loopA}
       loopB={loopB}
       loopEnabled={loopEnabled}
+      metronome={metronome}
+      onMetronomeChange={setMetronome}
       onLoopAChange={setLoopA}
       onLoopBChange={setLoopB}
       onLoopEnabledChange={setLoopEnabled}
@@ -91,6 +94,14 @@ function setup(
 }
 
 describe('PracticeBar', () => {
+  it('toggles the metronome through its controlled prop', () => {
+    setup();
+    const metronome = screen.getByRole('button', { name: 'Metrónomo' });
+    expect(metronome).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(metronome);
+    expect(metronome).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('arms A and B to choose the bar on the grid', () => {
     setup();
 

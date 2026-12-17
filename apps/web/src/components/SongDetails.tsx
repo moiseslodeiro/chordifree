@@ -76,7 +76,7 @@ export function SongDetails({
         <Row label={t('details.meter')}>
           {onChangeMeter ? (
             <select
-              className="cursor-pointer border-0 bg-transparent p-0 text-right font-display text-base font-semibold text-ink underline decoration-line-strong underline-offset-4 focus:outline-none"
+              className="cursor-pointer border-0 bg-transparent p-0 text-right font-display text-base font-semibold text-ink underline decoration-line-strong underline-offset-4"
               value={beatsPerBar}
               onChange={(event) => onChangeMeter(Number(event.target.value))}
               aria-label={t('details.meter')}

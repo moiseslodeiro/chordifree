@@ -839,6 +839,22 @@ test.describe('full flow', () => {
     expect(box!.y).toBeLessThan(before!.y);
   });
 
+  test('keeps the song actions menu above the transport and timeline', async ({ page }) => {
+    await analyze(page);
+    await page.getByRole('button', { name: 'Más acciones' }).click();
+    const menuOnTop = await page.evaluate(() => {
+      const item = document.querySelector<HTMLElement>('.action-menu-item');
+      if (!item) return false;
+      const rect = item.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      return Boolean(hit && item.contains(hit));
+    });
+    expect(menuOnTop).toBe(true);
+  });
+
   test('changes instrument, switches views and keeps the two-column layout', async ({ page }) => {
     await analyze(page);
 

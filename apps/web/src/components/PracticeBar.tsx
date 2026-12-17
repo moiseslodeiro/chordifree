@@ -17,6 +17,8 @@ interface PracticeBarProps {
   loopA: number | null;
   loopB: number | null;
   loopEnabled: boolean;
+  metronome: boolean;
+  onMetronomeChange: (value: boolean) => void;
   onLoopAChange: (value: number | null) => void;
   onLoopBChange: (value: number | null) => void;
   onLoopEnabledChange: (value: boolean) => void;
@@ -61,6 +63,8 @@ export function PracticeBar({
   loopA,
   loopB,
   loopEnabled,
+  metronome,
+  onMetronomeChange,
   onLoopAChange,
   onLoopBChange,
   onLoopEnabledChange,
@@ -73,7 +77,6 @@ export function PracticeBar({
 }: PracticeBarProps) {
   const t = useT();
   const mobile = useIsMobile();
-  const [metronome, setMetronome] = useState(false);
   const [countingIn, setCountingIn] = useState(false);
   const [bpmDraft, setBpmDraft] = useState(String(manualBpm));
 
@@ -287,7 +290,7 @@ export function PracticeBar({
         aria-pressed={metronome}
         disabled={duration <= 0}
         title={beats.length === 0 ? t('practice.metronomeManual') : t('practice.metronomeOn')}
-        onClick={() => setMetronome((value) => !value)}
+        onClick={() => onMetronomeChange(!metronome)}
       >
         {t('practice.metronome')}
       </button>
@@ -382,7 +385,7 @@ export function PracticeBar({
 
       {mobile ? (
         <details className="basis-full pt-1">
-          <summary className="cursor-pointer font-mono text-[0.62rem] uppercase tracking-[0.1em] text-ink3">
+          <summary className="cursor-pointer py-1.5 font-mono text-[0.7rem] uppercase tracking-[0.1em] text-ink3">
             {t('toolbar.morePractice')}
           </summary>
           <div className="flex flex-wrap items-center gap-2 pt-2">{practiceExtras}</div>

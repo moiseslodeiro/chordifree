@@ -130,6 +130,7 @@ export function SectionsPanel({
                         value={draft}
                         maxLength={40}
                         placeholder={t('sections.customPlaceholder')}
+                        aria-label={t('sections.customPlaceholder')}
                         onChange={(event) => setDraft(event.target.value)}
                         onBlur={() => saveEdit(index, draft)}
                       />

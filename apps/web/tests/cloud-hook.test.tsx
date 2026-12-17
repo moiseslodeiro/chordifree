@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../src/lib/api', () => api);
 
 import { CloudLibraryConflictError } from '../src/lib/cloud-conflict';
+import { DEFAULT_PREFERENCES } from '../src/storage/preferences';
 import { useCloudLibrary } from '../src/sync/useCloudLibrary';
 import type { SongSummary } from '../src/types';
 
@@ -64,6 +65,29 @@ describe('useCloudLibrary', () => {
     expect(options.onMerge).toHaveBeenCalledWith({ songs: [remote], setlists: [] });
     expect(api.saveCloudLibrary).toHaveBeenCalledWith(
       { songs: [remote], setlists: [] },
+      'rev-0',
+    );
+  });
+
+  it('sends shared preferences and applies the remote ones', async () => {
+    const remote = song('remote', 'aaaaaaaaaaa');
+    const preferences = { ...DEFAULT_PREFERENCES, theme: 'dark' as const };
+    const onPreferences = vi.fn();
+    api.getCloudLibrary.mockResolvedValue({
+      songs: [remote],
+      setlists: [],
+      preferences: { language: 'es', invalid: 'ignored' },
+      revision: 'rev-0',
+    });
+
+    const { result } = renderHook(() =>
+      useCloudLibrary({ ...options, preferences, onPreferences }),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe('saved'));
+    expect(onPreferences).toHaveBeenCalledWith({ language: 'es' });
+    expect(api.saveCloudLibrary).toHaveBeenCalledWith(
+      { songs: [remote], setlists: [], preferences },
       'rev-0',
     );
   });

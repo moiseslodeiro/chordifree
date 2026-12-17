@@ -3,7 +3,8 @@ import type { Setlist, Song } from '@chordifree/contracts';
 import { useT } from '../i18n';
 import { isCloudLibraryConflict } from '../lib/cloud-conflict';
 import { getCloudLibrary, saveCloudLibrary } from '../lib/api';
-import type { SongSummary } from '../types';
+import { parsePreferences } from '../storage/preferences';
+import type { Preferences, SongSummary } from '../types';
 import { mergeSnapshot } from './cloud';
 
 export type CloudStatus = 'idle' | 'syncing' | 'saved' | 'error';
@@ -13,8 +14,10 @@ export interface CloudLibraryOptions {
   /** Summary list used only as a change signal for the debounced save. */
   songs: SongSummary[];
   setlists: Setlist[];
+  preferences?: Preferences;
   getSongs: () => Song[];
   onMerge: (snapshot: { songs: Song[]; setlists: Setlist[] }) => void;
+  onPreferences?: (patch: Partial<Preferences>) => void;
   onNotice: (message: string, tone: 'info' | 'warning' | 'success') => void;
 }
 
@@ -31,8 +34,10 @@ export function useCloudLibrary({
   enabled,
   songs,
   setlists,
+  preferences,
   getSongs,
   onMerge,
+  onPreferences,
   onNotice,
 }: CloudLibraryOptions): CloudLibraryState {
   const t = useT();
@@ -43,19 +48,30 @@ export function useCloudLibrary({
   const revision = useRef('');
   const getSongsRef = useRef(getSongs);
   const onMergeRef = useRef(onMerge);
+  const onPreferencesRef = useRef(onPreferences);
   const onNoticeRef = useRef(onNotice);
   const setlistsRef = useRef(setlists);
+  const preferencesRef = useRef(preferences);
 
   getSongsRef.current = getSongs;
   onMergeRef.current = onMerge;
+  onPreferencesRef.current = onPreferences;
   onNoticeRef.current = onNotice;
   setlistsRef.current = setlists;
+  preferencesRef.current = preferences;
 
   const persist = useCallback(async (snapshot: { songs: Song[]; setlists: Setlist[] }) => {
     let pending = snapshot;
+    let pendingPreferences: Record<string, unknown> | undefined = preferencesRef.current
+      ? { ...preferencesRef.current }
+      : undefined;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        const result = await saveCloudLibrary(pending, revision.current);
+        const body =
+          pendingPreferences !== undefined
+            ? { ...pending, preferences: pendingPreferences }
+            : pending;
+        const result = await saveCloudLibrary(body, revision.current);
         revision.current = result.revision;
         return;
       } catch (error) {
@@ -66,6 +82,13 @@ export function useCloudLibrary({
           { songs: getSongsRef.current(), setlists: setlistsRef.current },
           error.current,
         );
+        if (error.current.preferences !== undefined) {
+          const parsed = parsePreferences(error.current.preferences);
+          if (Object.keys(parsed).length > 0) {
+            pendingPreferences = { ...(pendingPreferences ?? {}), ...parsed };
+            onPreferencesRef.current?.(parsed);
+          }
+        }
         revision.current = error.current.revision;
         onMergeRef.current(pending);
       }
@@ -87,6 +110,10 @@ export function useCloudLibrary({
         if (cancelled) return;
 
         revision.current = remote.revision;
+        if (remote.preferences !== undefined) {
+          const parsed = parsePreferences(remote.preferences);
+          if (Object.keys(parsed).length > 0) onPreferencesRef.current?.(parsed);
+        }
         const local = { songs: getSongsRef.current(), setlists: setlistsRef.current };
         const merged = mergeSnapshot(local, remote);
         const hasData = merged.songs.length > 0 || merged.setlists.length > 0;
@@ -130,7 +157,7 @@ export function useCloudLibrary({
         });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [enabled, songs, setlists, t, persist]);
+  }, [enabled, songs, setlists, preferences, t, persist]);
 
   const syncNow = useCallback(() => {
     if (!enabled) return;

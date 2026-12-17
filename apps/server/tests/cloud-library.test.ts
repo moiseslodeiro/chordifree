@@ -85,6 +85,38 @@ describe('cloud library', () => {
     expect(admin.body.songs).toEqual([]);
   });
 
+  it('stores shared preferences with the library', async () => {
+    const app = buildApp();
+    const preferences = { theme: 'dark', language: 'es', reduceChords: true };
+    const saved = await request(app)
+      .put('/api/cloud/library')
+      .set('Authorization', 'Bearer friend-token')
+      .send({ songs: [SONG], setlists: [SETLIST], preferences });
+    expect(saved.status).toBe(200);
+
+    const loaded = await request(app)
+      .get('/api/cloud/library')
+      .set('Authorization', 'Bearer friend-token');
+    expect(loaded.body.preferences).toEqual(preferences);
+
+    const stale = await request(app)
+      .put('/api/cloud/library')
+      .set('Authorization', 'Bearer friend-token')
+      .send({ songs: [], setlists: [] });
+    expect(stale.status).toBe(409);
+    expect(stale.body.current.preferences).toEqual(preferences);
+  });
+
+  it('rejects invalid preference values', async () => {
+    const app = buildApp();
+    const response = await request(app)
+      .put('/api/cloud/library')
+      .set('Authorization', 'Bearer friend-token')
+      .send({ songs: [], setlists: [], preferences: { language: 'fr' } });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_REQUEST');
+  });
+
   it('returns an empty revision for a library that was never saved', async () => {
     const app = buildApp();
     const response = await request(app)
