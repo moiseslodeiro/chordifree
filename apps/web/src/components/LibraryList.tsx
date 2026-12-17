@@ -169,6 +169,9 @@ export function LibraryList({
             {t('library.emptyTitle')}
           </p>
           <p className="mx-auto mt-2 max-w-[40ch] text-sm text-ink2">{t('library.emptyBody')}</p>
+          <button type="button" className="btn btn-primary mt-5" onClick={onHome}>
+            {t('library.emptyAction')}
+          </button>
         </div>
       ) : (
         <>

@@ -8,9 +8,11 @@ import {
   fetchLyrics,
   getAnalysis,
   getAudioCacheStats,
+  getCloudLibrary,
   getHealth,
   pollAnalysis,
   prepareYoutubeAudio,
+  saveCloudLibrary,
 } from '../src/lib/api';
 
 function response(body: unknown, status = 200): Response {
@@ -231,6 +233,35 @@ describe('pollAnalysis', () => {
     });
   });
 
+  it('retries transient network and server failures while polling', async () => {
+    let calls = 0;
+    const fetchMock = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return response({ error: { code: 'UNAVAILABLE', message: 'busy' } }, 503);
+      if (calls === 2) throw new TypeError('fetch failed');
+      return response({ id: 'job-1', status: 'done', progress: 100, result: doneResult() });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(pollAnalysis('job-1', { intervalMs: 1 })).resolves.toMatchObject({
+      duration: 8,
+    });
+    expect(calls).toBe(3);
+  });
+
+  it('does not retry a non-transient polling failure', async () => {
+    const fetchMock = vi.fn(async () =>
+      response({ error: { code: 'INVALID_REQUEST', message: 'bad' } }, 400),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(pollAnalysis('job-1', { intervalMs: 1 })).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+      status: 400,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('is canceled with AbortSignal', async () => {
     const controller = new AbortController();
     vi.stubGlobal(
@@ -244,5 +275,57 @@ describe('pollAnalysis', () => {
     await expect(
       pollAnalysis('job-1', { intervalMs: 1000, signal: controller.signal }),
     ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('cloud library client', () => {
+  it('reads the server revision', async () => {
+    const fetchMock = vi.fn(async () =>
+      response({ songs: [], setlists: [], revision: 'rev-1', updatedAt: '2026-01-01T00:00:00.000Z' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getCloudLibrary()).resolves.toEqual({
+      songs: [],
+      setlists: [],
+      revision: 'rev-1',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('sends the base revision and returns the new one', async () => {
+    const fetchMock = vi.fn(async () => response({ saved: true, revision: 'rev-2' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(saveCloudLibrary({ songs: [], setlists: [] }, 'rev-1')).resolves.toEqual({
+      revision: 'rev-2',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/cloud/library',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ songs: [], setlists: [], baseRevision: 'rev-1' }),
+      }),
+    );
+  });
+
+  it('exposes the server snapshot when the write is stale', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        response(
+          {
+            error: { code: 'CONFLICT', message: 'The library changed on another device' },
+            current: { songs: [], setlists: [], revision: 'rev-9' },
+          },
+          409,
+        ),
+      ),
+    );
+
+    await expect(saveCloudLibrary({ songs: [], setlists: [] }, 'rev-1')).rejects.toMatchObject({
+      name: 'CloudLibraryConflictError',
+      current: { songs: [], setlists: [], revision: 'rev-9' },
+    });
   });
 });

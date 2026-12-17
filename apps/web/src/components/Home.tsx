@@ -5,13 +5,15 @@ import {
   ApiClientError,
   createUploadAnalysis,
   createYoutubeAnalysis,
+  pollAnalysis,
   searchYoutube,
   sha256File,
 } from '../lib/api';
 import { isDesktopApp } from '../lib/platform';
 import { useAnalysisRunner } from '../lib/useAnalysis';
 import { createDemoSong, DEMO_AUDIO_URL } from '../demo';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
+import { localizeApiError } from '../i18n/errors';
 import { isYoutubeRadio, videoIdFromUrl } from '../lib/youtube';
 import { AnalysisCache } from '../storage/library';
 import type { StorageLike } from '../storage/keys';
@@ -31,6 +33,8 @@ interface HomeProps {
   notice: AppNotice | null;
   onDismissNotice: () => void;
   onAnalyzed: (song: Song, audioUrl: string | null) => void;
+  /** Saves a song from the batch queue without leaving the home screen. */
+  onQueueAnalyzed?: (song: Song) => void;
   youtubeMode?: 'direct' | 'extractor' | 'hosted';
 }
 
@@ -38,6 +42,22 @@ interface Problem {
   code: string;
   message: string;
 }
+
+type QueueStatus = 'pending' | 'running' | 'done' | 'error';
+
+interface QueueItem {
+  id: string;
+  url: string;
+  status: QueueStatus;
+  error?: string;
+}
+
+const QUEUE_STATUS_LABEL: Record<QueueStatus, MessageKey> = {
+  pending: 'home.queuePending',
+  running: 'home.queueRunning',
+  done: 'home.queueDone',
+  error: 'home.queueError',
+};
 
 function extensionOf(name: string): string {
   const index = name.lastIndexOf('.');
@@ -59,6 +79,7 @@ export function Home({
   notice,
   onDismissNotice,
   onAnalyzed,
+  onQueueAnalyzed,
   youtubeMode = 'direct',
 }: HomeProps) {
   const t = useT();
@@ -73,10 +94,156 @@ export function Home({
   const [results, setResults] = useState<YoutubeSearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+  const [batchInput, setBatchInput] = useState('');
+  const [batchProblem, setBatchProblem] = useState<'invalid' | 'empty' | null>(null);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [queueRunning, setQueueRunning] = useState(false);
+  const queueRef = useRef<QueueItem[]>([]);
+  const queueProcessing = useRef(false);
+  const queueAbortRef = useRef<AbortController | null>(null);
   const retryRef = useRef<(() => void) | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => () => searchAbortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      searchAbortRef.current?.abort();
+      queueAbortRef.current?.abort();
+    },
+    [],
+  );
+
+  const applyQueue = (updater: (items: QueueItem[]) => QueueItem[]) => {
+    const next = updater(queueRef.current);
+    queueRef.current = next;
+    setQueue(next);
+  };
+
+  const processQueue = async () => {
+    if (queueProcessing.current) return;
+    queueProcessing.current = true;
+    setQueueRunning(true);
+    const controller = new AbortController();
+    queueAbortRef.current = controller;
+    try {
+      for (;;) {
+        if (controller.signal.aborted) break;
+        const next = queueRef.current.find((item) => item.status === 'pending');
+        if (!next) break;
+        const itemId = next.id;
+        applyQueue((items) =>
+          items.map((item) =>
+            item.id === itemId ? { ...item, status: 'running', error: undefined } : item,
+          ),
+        );
+        try {
+          const videoId = videoIdFromUrl(next.url);
+          if (!videoId) {
+            applyQueue((items) =>
+              items.map((item) =>
+                item.id === itemId
+                  ? { ...item, status: 'error', error: t('home.invalidYoutube') }
+                  : item,
+              ),
+            );
+            continue;
+          }
+          const cacheKey = `yt:${videoId}`;
+          const cached = cache.get(cacheKey, analyzerVersion);
+          let result = cached;
+          if (!result) {
+            const created = await createYoutubeAnalysis(next.url, controller.signal);
+            result = await pollAnalysis(created.id, { signal: controller.signal });
+            cache.set(cacheKey, analyzerVersion, result);
+          }
+          onQueueAnalyzed?.(songFromResult(result, preferences));
+          applyQueue((items) =>
+            items.map((item) => (item.id === itemId ? { ...item, status: 'done' } : item)),
+          );
+        } catch (error) {
+          if (
+            controller.signal.aborted ||
+            (error instanceof DOMException && error.name === 'AbortError')
+          ) {
+            applyQueue((items) =>
+              items.map((item) => (item.id === itemId ? { ...item, status: 'pending' } : item)),
+            );
+            break;
+          }
+          const message =
+            error instanceof ApiClientError
+              ? localizeApiError(error.code, error.message)
+              : error instanceof Error
+                ? error.message
+                : t('error.unexpected');
+          applyQueue((items) =>
+            items.map((item) =>
+              item.id === itemId ? { ...item, status: 'error', error: message } : item,
+            ),
+          );
+        }
+      }
+    } finally {
+      queueProcessing.current = false;
+      setQueueRunning(false);
+      if (queueAbortRef.current === controller) queueAbortRef.current = null;
+    }
+  };
+
+  const addToQueue = () => {
+    setBatchProblem(null);
+    const lines = batchInput
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      setBatchProblem('empty');
+      return;
+    }
+    const known = new Set(
+      queueRef.current
+        .filter((item) => item.status === 'pending' || item.status === 'running')
+        .map((item) => videoIdFromUrl(item.url))
+        .filter((value): value is string => Boolean(value)),
+    );
+    const additions: QueueItem[] = [];
+    let invalid = false;
+    for (const line of lines) {
+      const videoId = videoIdFromUrl(line);
+      if (!videoId) {
+        invalid = true;
+        continue;
+      }
+      if (known.has(videoId)) continue;
+      known.add(videoId);
+      additions.push({ id: crypto.randomUUID(), url: line, status: 'pending' });
+    }
+    if (invalid) setBatchProblem('invalid');
+    if (additions.length === 0) {
+      if (!invalid) setBatchProblem('empty');
+      return;
+    }
+    queueRef.current = [...queueRef.current, ...additions];
+    setQueue(queueRef.current);
+    setBatchInput('');
+    void processQueue();
+  };
+
+  const retryQueueItem = (id: string) => {
+    applyQueue((items) =>
+      items.map((item) =>
+        item.id === id ? { ...item, status: 'pending', error: undefined } : item,
+      ),
+    );
+    void processQueue();
+  };
+
+  const removeQueueItem = (id: string) => {
+    applyQueue((items) => items.filter((item) => item.id !== id));
+  };
+
+  const cancelQueue = () => {
+    queueAbortRef.current?.abort();
+  };
 
   const busy = runner.state.phase === 'starting' || runner.state.phase === 'polling';
   const radioHint = mode === 'youtube' && isYoutubeRadio(url);
@@ -84,14 +251,14 @@ export function Home({
 
   const guideSteps = desktop
     ? [
-        ['01', t('home.desktopStep1Title'), t('home.desktopStep1Body')],
-        ['02', t('home.desktopStep2Title'), t('home.desktopStep2Body')],
-        ['03', t('home.desktopStep3Title'), t('home.desktopStep3Body')],
+        [t('home.desktopStep1Title'), t('home.desktopStep1Body')],
+        [t('home.desktopStep2Title'), t('home.desktopStep2Body')],
+        [t('home.desktopStep3Title'), t('home.desktopStep3Body')],
       ]
     : [
-        ['01', t('home.step1Title'), t('home.step1Body')],
-        ['02', t('home.step2Title'), t('home.step2Body')],
-        ['03', t('home.step3Title'), t('home.step3Body')],
+        [t('home.step1Title'), t('home.step1Body')],
+        [t('home.step2Title'), t('home.step2Body')],
+        [t('home.step3Title'), t('home.step3Body')],
       ];
   const showLegalNote = !desktop || mode === 'youtube';
 
@@ -210,15 +377,15 @@ export function Home({
       ) : null}
 
       <section className="grid overflow-hidden rounded-2xl border border-line bg-panel shadow-lg lg:grid-cols-[minmax(0,1.15fr)_minmax(17rem,0.55fr)]">
-        <div className="p-6 sm:p-8 lg:p-10 lg:pr-12">
+        <div className="p-5 sm:p-7 lg:p-8 lg:pr-10">
           <p className="eyebrow">{t('home.eyebrow')}</p>
-          <h1 className="display mt-3 text-4xl sm:text-5xl">{t('home.title')}</h1>
-          <p className="mt-4 max-w-[47ch] text-sm leading-relaxed text-ink2 sm:text-base">
+          <h1 className="display mt-2 text-3xl sm:text-4xl">{t('home.title')}</h1>
+          <p className="mt-3 max-w-[47ch] text-sm leading-relaxed text-ink2 sm:text-base">
             {t(desktop ? 'home.subtitleDesktop' : 'home.subtitle')}
           </p>
 
           <div hidden={busy}>
-            <div className="mt-8 flex flex-wrap border-b border-line" role="tablist">
+            <div className="mt-6 flex flex-wrap border-b border-line" role="tablist">
               {(desktop ? (['upload', 'youtube'] as const) : (['youtube', 'upload'] as const)).map(
                 (value, index, list) => (
                   <button
@@ -236,7 +403,7 @@ export function Home({
             </div>
 
             <form
-              className="mt-7 space-y-7"
+              className="mt-6 space-y-6"
               onSubmit={(event) => {
                 event.preventDefault();
                 submit();
@@ -394,6 +561,117 @@ export function Home({
                       <p className="text-xs leading-relaxed text-warning">{t('home.radioHint')}</p>
                     ) : null}
                   </div>
+
+                  <details className="border-t border-line pt-5">
+                    <summary className="cursor-pointer font-mono text-[0.7rem] uppercase tracking-[0.12em] text-ink3">
+                      {t('home.queueTitle')}
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <p className="text-xs leading-relaxed text-ink3">{t('home.queueHint')}</p>
+                      <label htmlFor="youtube-batch" className="sr-only">
+                        {t('home.queueLabel')}
+                      </label>
+                      <textarea
+                        id="youtube-batch"
+                        className="field min-h-[5.5rem] font-mono text-xs"
+                        placeholder={t('home.queuePlaceholder')}
+                        value={batchInput}
+                        onChange={(event) => {
+                          setBatchInput(event.target.value);
+                          setBatchProblem(null);
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="btn min-h-0 px-3 py-1.5 text-xs"
+                          onClick={addToQueue}
+                        >
+                          {t('home.queueAdd')}
+                        </button>
+                        {queueRunning ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost min-h-0 px-3 py-1.5 text-xs"
+                            onClick={cancelQueue}
+                          >
+                            {t('progress.cancel')}
+                          </button>
+                        ) : null}
+                        {!queueRunning && queue.some((item) => item.status === 'pending') ? (
+                          <button
+                            type="button"
+                            className="btn min-h-0 px-3 py-1.5 text-xs"
+                            onClick={() => void processQueue()}
+                          >
+                            {t('home.queueResume')}
+                          </button>
+                        ) : null}
+                      </div>
+                      {batchProblem ? (
+                        <p className="text-xs text-warning" role="alert">
+                          {t(
+                            batchProblem === 'invalid'
+                              ? 'home.queueInvalid'
+                              : 'home.queueNoNew',
+                          )}
+                        </p>
+                      ) : null}
+                      {queue.length > 0 ? (
+                        <ul className="space-y-1.5" aria-label={t('home.queueAria')} aria-live="polite">
+                          {queue.map((item) => (
+                            <li
+                              key={item.id}
+                              data-testid={`queue-item-${item.id}`}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-panel-2/40 px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className="truncate font-mono text-[0.66rem] text-ink2"
+                                  title={item.url}
+                                >
+                                  {item.url}
+                                </p>
+                                {item.error ? (
+                                  <p className="mt-0.5 text-xs text-warning">{item.error}</p>
+                                ) : null}
+                              </div>
+                              <span
+                                className={`badge shrink-0 ${
+                                  item.status === 'done'
+                                    ? 'border-positive/60 text-positive'
+                                    : item.status === 'error'
+                                      ? 'border-warning/60 text-warning'
+                                      : ''
+                                }`}
+                              >
+                                {t(QUEUE_STATUS_LABEL[item.status])}
+                              </span>
+                              {item.status === 'error' ? (
+                                <button
+                                  type="button"
+                                  className="tool-chip"
+                                  onClick={() => retryQueueItem(item.id)}
+                                >
+                                  {t('home.queueRetry')}
+                                </button>
+                              ) : null}
+                              {item.status !== 'running' ? (
+                                <button
+                                  type="button"
+                                  className="tool-chip"
+                                  aria-label={t('home.queueRemove', { url: item.url })}
+                                  onClick={() => removeQueueItem(item.id)}
+                                >
+                                  {t('home.queueRemoveLabel')}
+                                </button>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  </details>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -450,7 +728,7 @@ export function Home({
         </div>
 
         <aside
-          className="flex flex-col gap-8 border-t border-line bg-panel-2/50 p-6 sm:p-8 lg:border-l lg:border-t-0 lg:p-10"
+          className="flex flex-col gap-6 border-t border-line bg-panel-2/50 p-5 sm:p-7 lg:border-l lg:border-t-0 lg:p-8"
           data-testid="home-sidebar"
         >
           {desktop ? (
@@ -482,9 +760,14 @@ export function Home({
                     ? t('home.unavailable')
                     : t('home.checking')}
               </p>
-              <p className="mt-2 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-ink3">
-                Essentia · {analyzerVersion}
-              </p>
+              <details className="mt-2">
+                <summary className="cursor-pointer font-mono text-[0.62rem] uppercase tracking-[0.14em] text-ink3">
+                  {t('home.analyzerDetails')}
+                </summary>
+                <p className="mt-1 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-ink3">
+                  Essentia · {analyzerVersion}
+                </p>
+              </details>
               {analyzerStatus === 'down' ? (
                 <a
                   className="mt-2 inline-block text-xs text-accent underline decoration-line-strong underline-offset-4"
@@ -525,16 +808,11 @@ export function Home({
 
           <div data-testid="home-how">
             <p className="eyebrow">{t('home.howItWorks')}</p>
-            <ol className="mt-3 space-y-3">
-              {guideSteps.map(([number, title, body]) => (
-                <li key={number} className="flex gap-3">
-                  <span className="mt-0.5 font-mono text-[0.62rem] tracking-[0.1em] text-accent">
-                    {number}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium leading-snug text-ink">{title}</span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-ink3">{body}</span>
-                  </span>
+            <ol className="mt-3 divide-y divide-line">
+              {guideSteps.map(([title, body]) => (
+                <li key={title} className="py-2 first:pt-0 last:pb-0">
+                  <span className="block text-sm font-medium leading-snug text-ink">{title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-ink3">{body}</span>
                 </li>
               ))}
             </ol>

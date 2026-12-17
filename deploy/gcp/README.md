@@ -57,7 +57,7 @@ cleans up temporary upload chunks. Firestore TTL policies remove abandoned job/i
 - [`gcloud`](https://cloud.google.com/sdk/docs/install) and
   [`terraform`](https://developer.hashicorp.com/terraform/install) (>= 1.7).
 - Permission to create Cloud Run services and Jobs, Firestore databases, Artifact Registry
-  repositories, IAM bindings and service accounts in the project.
+  repositories, Cloud Storage state buckets, IAM bindings and service accounts in the project.
 - A Google account that will be the first administrator.
 
 Authenticate locally:
@@ -113,7 +113,8 @@ admin_emails       = ["you@example.com"]
 
 The script:
 
-1. runs `terraform init`;
+1. creates the versioned Cloud Storage bucket for Terraform state and generates `backend.tf`
+   when it is missing (`bootstrap-state.sh`), then runs `terraform init`;
 2. creates the Artifact Registry repository (and enables the required APIs);
 3. builds and pushes the server and analyzer images with Cloud Build, tagged with the short
    Git commit;
@@ -228,20 +229,29 @@ Map a domain in **Cloud Run → the server service → Custom domains**. Then ad
 `https://your.domain` to the OAuth authorized JavaScript origins. No extra infrastructure is
 required.
 
-## Optional: remote Terraform state
+## Terraform state
 
-Local state works for a single operator. For durable or shared state, create a GCS bucket
-with versioning enabled and copy the backend example before the first `terraform init`:
+Terraform keeps its state in a versioned GCS bucket by default. `./deploy.sh` calls
+`./bootstrap-state.sh` when `backend.tf` is missing; the script:
+
+1. reads `project_id`, `region` and `name_prefix` from `terraform.tfvars` (or `PROJECT_ID`,
+   `REGION`, `NAME_PREFIX` from the environment);
+2. creates `gs://<project_id>-<name_prefix>-tfstate` in the stack region if it does not exist,
+   with uniform bucket-level access and object versioning;
+3. writes `backend.tf` with that bucket and prefix;
+4. runs `terraform init -migrate-state -force-copy`, which copies an existing local
+   `terraform.tfstate` to the bucket on the first run.
+
+To use another bucket, created beforehand, or a different prefix:
 
 ```bash
-gsutil mb -l europe-west1 gs://your-tfstate-bucket
-gsutil versioning set on gs://your-tfstate-bucket
-cp backend.tf.example backend.tf
-# edit the bucket name
-terraform init -migrate-state
+TFSTATE_BUCKET=my-state-bucket TFSTATE_PREFIX=chordifree ./deploy.sh
 ```
 
-Do not commit `terraform.tfstate` or `backend.tf`; both are ignored.
+You can also run the bootstrap alone with `./bootstrap-state.sh`. Object versioning keeps the
+previous state files so a bad apply can be rolled back; see `docs/OPERATIONS.md`.
+
+Do not commit `terraform.tfstate`, `terraform.tfvars` or `backend.tf`; all are ignored.
 
 ## Firestore backup
 

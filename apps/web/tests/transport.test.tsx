@@ -63,6 +63,23 @@ describe('Transport', () => {
     expect(adapter.isPlaying()).toBe(true);
   });
 
+  it('opens the keyboard shortcuts from its help button', () => {
+    const onShowShortcuts = vi.fn();
+    const adapter = new FakePlayerAdapter(0, false);
+    const clock = new PlaybackClock(adapter);
+    render(
+      <Transport
+        adapter={adapter}
+        clock={clock}
+        duration={30}
+        onShowShortcuts={onShowShortcuts}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Atajos de teclado' }));
+    expect(onShowShortcuts).toHaveBeenCalledTimes(1);
+  });
+
   it('stops at B when looping is off', () => {
     vi.useFakeTimers();
     try {

@@ -41,9 +41,15 @@ docker compose up --build -d
 pnpm typecheck
 pnpm lint
 pnpm -r test
+pnpm --filter @chordifree/web exec vitest run --coverage
+pnpm --filter @chordifree/server exec vitest run --coverage
+pnpm audit --audit-level high --ignore-registry-errors
 pnpm --filter @chordifree/web exec playwright test
 .venv/bin/python -m pytest services/analyzer/tests
 ```
+
+CI enforces the coverage thresholds declared in `apps/web/vite.config.ts` and
+`apps/server/vitest.config.ts`, and fails on high or critical advisories.
 
 For the desktop packaging:
 

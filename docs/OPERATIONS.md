@@ -135,12 +135,23 @@ gcloud firestore import gs://<bucket>/<prefix>/<timestamp> \
 
 ## Terraform state
 
-Use a GCS backend for anything beyond a single operator:
+The state lives in a versioned GCS bucket. `deploy/gcp/deploy.sh` runs
+`bootstrap-state.sh` when `backend.tf` is missing, which creates
+`gs://<project_id>-<name_prefix>-tfstate` in the stack region if needed, enables object
+versioning and writes `backend.tf`. A first run with a local `terraform.tfstate` migrates it
+to the bucket. Override the target with `TFSTATE_BUCKET` and `TFSTATE_PREFIX`.
+
+To roll back to the state that matched a previous deployment, list the object versions and
+push the chosen generation:
 
 ```bash
-cp backend.tf.example backend.tf
-# edit bucket
-terraform init -migrate-state
+cd deploy/gcp
+
+gcloud storage ls --all-versions "gs://<bucket>/chordifree/default.tfstate"
+gcloud storage cp "gs://<bucket>/chordifree/default.tfstate#<generation>" ./default.tfstate.old
+# The old state has a lower serial than the current one, so Terraform requires -force.
+terraform state push -force ./default.tfstate.old
+rm ./default.tfstate.old
 ```
 
 Keep `terraform.tfstate`, `terraform.tfvars` and `backend.tf` out of Git. They can contain the
