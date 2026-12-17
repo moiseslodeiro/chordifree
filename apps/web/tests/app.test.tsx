@@ -593,13 +593,27 @@ describe('App', () => {
     render(<App />);
 
     const footer = screen.getByTestId('site-footer');
-    expect(footer).toHaveTextContent('Musica laetitiae comes, medicina dolorum');
+    expect(footer).toHaveTextContent('Cifrados y práctica local-first');
     expect(footer).toHaveTextContent('GitHub');
     expect(footer).toHaveTextContent('AGPL-3.0');
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/moiseslodeiro/chordifree',
     );
+  });
+
+  it('saves a queued YouTube link directly to the library', async () => {
+    stubApi();
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText('Enlaces de YouTube para importar'), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a la cola' }));
+    expect(await screen.findByText('Guardada en la biblioteca')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Biblioteca' })[0]!);
+    expect(await screen.findByText('Demo sincronizada')).toBeInTheDocument();
   });
 
   it('opens the built-in demo without uploading files', async () => {
