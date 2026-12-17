@@ -660,6 +660,10 @@ const en = {
   'editor.overlapEnd': 'The end cannot overlap the next segment',
   'editor.splitTooShort': 'The split must leave two segments long enough',
   'editor.mergeAdjacent': 'Only adjacent segments can be merged',
+  'editor.timeline': 'Timeline',
+  'editor.timelineHint': 'Drag a divider or use the arrow keys to resize segments.',
+  'editor.timelineAria': 'Segment timeline',
+  'editor.timelineHandle': 'Resize boundary at {time}',
 
   'notation.aria': 'Notation and transposition',
   'notation.notation': 'Notation',
@@ -1530,6 +1534,10 @@ const es: Record<MessageKey, string> = {
   'editor.overlapEnd': 'El fin no puede solaparse con el segmento siguiente',
   'editor.splitTooShort': 'El punto de corte debe dejar dos segmentos suficientemente largos',
   'editor.mergeAdjacent': 'Solo se pueden fusionar segmentos adyacentes',
+  'editor.timeline': 'Línea de tiempo',
+  'editor.timelineHint': 'Arrastra un corte o usa las flechas para redimensionar los segmentos.',
+  'editor.timelineAria': 'Línea de tiempo de segmentos',
+  'editor.timelineHandle': 'Ajustar corte en {time}',
 
   'notation.aria': 'Notación y trasposición',
   'notation.notation': 'Notación',
