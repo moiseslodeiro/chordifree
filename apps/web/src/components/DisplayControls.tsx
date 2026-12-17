@@ -27,6 +27,36 @@ const INSTRUMENTS: Array<{
   { value: 'ukelele', label: 'instrument.ukelele' },
 ];
 
+type Translate = ReturnType<typeof useT>;
+
+function reduceStateLabel(
+  t: Translate,
+  reduceChords: boolean,
+  reduceChordsMax: boolean,
+): string {
+  if (!reduceChords) return t('display.off');
+  return reduceChordsMax ? t('display.maximum') : t('display.on');
+}
+
+function displaySummary(
+  t: Translate,
+  simplifyChords: boolean,
+  reduceChords: boolean,
+  reduceChordsMax: boolean,
+  instrumentLabel: string,
+  capoAvailable: boolean,
+  capo: number,
+): string {
+  const base = t('display.summary', {
+    simplify: simplifyChords ? t('display.on') : t('display.off'),
+    reduce: reduceStateLabel(t, reduceChords, reduceChordsMax),
+    instrument: instrumentLabel,
+  });
+  if (!capoAvailable) return base;
+  const capoLabel = capo === 0 ? t('display.noCapo') : t('display.fretLower', { fret: capo });
+  return `${base} ${t('display.capoSummary', { value: capoLabel })}`;
+}
+
 export function DisplayControls({
   simplifyChords,
   reduceChords,
@@ -42,6 +72,15 @@ export function DisplayControls({
   );
   /** The capo only makes sense on string instruments. */
   const capoAvailable = supportsCapo(instrument);
+  const summary = displaySummary(
+    t,
+    simplifyChords,
+    reduceChords,
+    reduceChordsMax,
+    instrumentLabel,
+    capoAvailable,
+    capo,
+  );
 
   return (
     <section className="contents" aria-label={t('display.aria')}>
@@ -150,21 +189,7 @@ export function DisplayControls({
       )}
 
       <p className="sr-only" aria-live="polite">
-        {`${t('display.summary', {
-          simplify: simplifyChords ? t('display.on') : t('display.off'),
-          reduce: reduceChords
-            ? reduceChordsMax
-              ? t('display.maximum')
-              : t('display.on')
-            : t('display.off'),
-          instrument: instrumentLabel,
-        })}${
-          capoAvailable
-            ? ` ${t('display.capoSummary', {
-                value: capo === 0 ? t('display.noCapo') : t('display.fretLower', { fret: capo }),
-              })}`
-            : ''
-        }`}
+        {summary}
       </p>
     </section>
   );

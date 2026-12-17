@@ -154,6 +154,34 @@ function bestCandidate(
   return best;
 }
 
+function fallbackAlignment(
+  beats: number[],
+  size: number,
+  duration: number,
+  segments: ChordSegment[],
+): BarAlignment {
+  const bars = buildBars(beats, size, 0, duration, segments);
+  return {
+    factor: 'normal',
+    phase: 0,
+    beatsPerBar: size,
+    barSeconds: bars[0]?.end ?? duration,
+    bars,
+  };
+}
+
+function pickCandidate(
+  normal: Candidate | null,
+  half: Candidate | null,
+  tempo: BarTempo,
+  bpm: number,
+): Candidate | null {
+  if (tempo === 'normal') return normal;
+  if (tempo === 'half') return half;
+  if (bpm > 100 && half) return half;
+  return normal ?? half;
+}
+
 /**
  * Chooses a bar grid. In automatic mode it prefers half tempo when
  * the detector returns more than 100 BPM (the usual case of ballads detected
@@ -169,35 +197,17 @@ export function chooseBarAlignment(
   const clean = sanitizeBeats(beats);
   const size = Math.max(1, Math.floor(beatsPerBar) || 4);
   if (clean.length < size) {
-    const bars = buildBars(clean, size, 0, duration, segments);
-    return {
-      factor: 'normal',
-      phase: 0,
-      beatsPerBar: size,
-      barSeconds: bars[0]?.end ?? duration,
-      bars,
-    };
+    return fallbackAlignment(clean, size, duration, segments);
   }
 
   const changes = changeTimes(segments);
   const normal = bestCandidate(clean, 'normal', size, duration, segments, changes);
   const half = bestCandidate(clean, 'half', size, duration, segments, changes);
   const bpm = tempoFromBeats(clean) ?? 0;
-
-  let chosen: Candidate | null;
-  if (tempo === 'normal') chosen = normal;
-  else if (tempo === 'half') chosen = half;
-  else chosen = bpm > 100 && half ? half : (normal ?? half);
+  const chosen = pickCandidate(normal, half, tempo, bpm);
 
   if (!chosen) {
-    const bars = buildBars(clean, size, 0, duration, segments);
-    return {
-      factor: 'normal',
-      phase: 0,
-      beatsPerBar: size,
-      barSeconds: bars[0]?.end ?? duration,
-      bars,
-    };
+    return fallbackAlignment(clean, size, duration, segments);
   }
 
   const interval = medianInterval(chosen.beats);

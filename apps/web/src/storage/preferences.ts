@@ -19,51 +19,72 @@ const INSTRUMENTS: Instrument[] = ['guitar', 'piano', 'ukelele'];
 const GRID_VIEWS: GridView[] = ['beats', 'list', 'bars', 'lyrics'];
 const THEMES: Theme[] = ['light', 'dark'];
 const LANGUAGES: Language[] = ['en', 'es'];
+const NOTATIONS: Preferences['notation'][] = ['english', 'spanish'];
+const ACCIDENTAL_PREFERENCES: Preferences['accidentalPreference'][] = ['auto', 'sharp', 'flat'];
 
 function clampTranspose(value: number): number {
   return Math.max(-11, Math.min(11, Math.trunc(value)));
 }
 
-function isPreferences(value: unknown): value is Partial<Preferences> {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Record<string, unknown>;
+function isOptionalOneOf(value: unknown, allowed: readonly unknown[]): boolean {
+  return value === undefined || allowed.includes(value);
+}
+
+function hasValidCoreFields(candidate: Record<string, unknown>): boolean {
   return (
-    (candidate.notation === undefined ||
-      candidate.notation === 'english' ||
-      candidate.notation === 'spanish') &&
-    (candidate.accidentalPreference === undefined ||
-      candidate.accidentalPreference === 'auto' ||
-      candidate.accidentalPreference === 'sharp' ||
-      candidate.accidentalPreference === 'flat') &&
+    isOptionalOneOf(candidate.notation, NOTATIONS) &&
+    isOptionalOneOf(candidate.accidentalPreference, ACCIDENTAL_PREFERENCES) &&
     (candidate.transpose === undefined || typeof candidate.transpose === 'number') &&
     (candidate.simplifyChords === undefined || typeof candidate.simplifyChords === 'boolean') &&
     (candidate.reduceChords === undefined || typeof candidate.reduceChords === 'boolean') &&
-    (candidate.reduceChordsMax === undefined || typeof candidate.reduceChordsMax === 'boolean') &&
-    (candidate.instrument === undefined ||
-      INSTRUMENTS.includes(candidate.instrument as Instrument)) &&
-    (candidate.gridView === undefined || GRID_VIEWS.includes(candidate.gridView as GridView)) &&
-    (candidate.theme === undefined || THEMES.includes(candidate.theme as Theme)) &&
-    (candidate.language === undefined || LANGUAGES.includes(candidate.language as Language))
+    (candidate.reduceChordsMax === undefined || typeof candidate.reduceChordsMax === 'boolean')
   );
+}
+
+function hasValidOptionFields(candidate: Record<string, unknown>): boolean {
+  return (
+    isOptionalOneOf(candidate.instrument, INSTRUMENTS) &&
+    isOptionalOneOf(candidate.gridView, GRID_VIEWS) &&
+    isOptionalOneOf(candidate.theme, THEMES) &&
+    isOptionalOneOf(candidate.language, LANGUAGES)
+  );
+}
+
+function isPreferences(value: unknown): value is Partial<Preferences> {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return hasValidCoreFields(candidate) && hasValidOptionFields(candidate);
+}
+
+function validNotation(value: unknown): Preferences['notation'] | undefined {
+  return value === 'english' || value === 'spanish' ? value : undefined;
+}
+
+function validAccidental(value: unknown): Preferences['accidentalPreference'] | undefined {
+  return value === 'auto' || value === 'sharp' || value === 'flat' ? value : undefined;
+}
+
+function applyTypedPreferences(
+  candidate: Partial<Preferences>,
+  result: Partial<Preferences>,
+): void {
+  if (typeof candidate.transpose === 'number') result.transpose = clampTranspose(candidate.transpose);
+  if (typeof candidate.simplifyChords === 'boolean') result.simplifyChords = candidate.simplifyChords;
+  if (typeof candidate.reduceChords === 'boolean') result.reduceChords = candidate.reduceChords;
+  if (typeof candidate.reduceChordsMax === 'boolean')
+    result.reduceChordsMax = candidate.reduceChordsMax;
+  if (result.reduceChords === false) result.reduceChordsMax = false;
 }
 
 /** Validates the preference fields present in an unknown object, such as a cloud snapshot. */
 export function parsePreferences(value: unknown): Partial<Preferences> {
   if (!isPreferences(value)) return {};
   const result: Partial<Preferences> = {};
-  if (value.notation === 'english' || value.notation === 'spanish') result.notation = value.notation;
-  if (
-    value.accidentalPreference === 'auto' ||
-    value.accidentalPreference === 'sharp' ||
-    value.accidentalPreference === 'flat'
-  ) {
-    result.accidentalPreference = value.accidentalPreference;
-  }
-  if (typeof value.transpose === 'number') result.transpose = clampTranspose(value.transpose);
-  if (typeof value.simplifyChords === 'boolean') result.simplifyChords = value.simplifyChords;
-  if (typeof value.reduceChords === 'boolean') result.reduceChords = value.reduceChords;
-  if (typeof value.reduceChordsMax === 'boolean') result.reduceChordsMax = value.reduceChordsMax;
-  if (result.reduceChords === false) result.reduceChordsMax = false;
+  const notation = validNotation(value.notation);
+  if (notation) result.notation = notation;
+  const accidental = validAccidental(value.accidentalPreference);
+  if (accidental) result.accidentalPreference = accidental;
+  applyTypedPreferences(value, result);
   if (value.instrument) result.instrument = value.instrument;
   if (value.gridView) result.gridView = value.gridView;
   if (value.theme) result.theme = value.theme;

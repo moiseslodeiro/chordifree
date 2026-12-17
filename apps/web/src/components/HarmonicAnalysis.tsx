@@ -32,6 +32,105 @@ function percent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
+interface ConfidenceSummary {
+  average: number;
+  low: number;
+  total: number;
+}
+
+function ProgressionSection({ progression }: { progression: string[] }) {
+  const t = useT();
+  return (
+    <div>
+      <h3 className="eyebrow">{t('harmonic.progression')}</h3>
+      {progression.length > 0 ? (
+        <ol
+          className="mt-2 flex flex-wrap items-center gap-1.5"
+          aria-label={t('harmonic.progressionAria')}
+        >
+          {progression.map((degree, index) => (
+            <li
+              key={`${index}-${degree}`}
+              className="degree-chip font-mono text-[0.7rem] font-semibold tabular-nums"
+            >
+              {degree}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-2 text-xs text-ink3">{t('harmonic.noChanges')}</p>
+      )}
+    </div>
+  );
+}
+
+function DegreesSection({ degrees }: { degrees: DegreeItem[] }) {
+  const t = useT();
+  return (
+    <div>
+      <h3 className="eyebrow">{t('harmonic.byDegree')}</h3>
+      <ul className="mt-2 space-y-1" aria-label={t('harmonic.degreesAria')}>
+        {degrees.map((item) => (
+          <li key={`${item.chord}-${item.degree}`} className="flex items-baseline gap-2">
+            <span className="min-w-[2.5rem] font-mono text-[0.7rem] font-semibold tabular-nums text-accent">
+              {item.degree}
+            </span>
+            <span className="font-display text-sm font-semibold text-ink">{item.chord}</span>
+            {item.count > 1 ? (
+              <span className="ml-auto font-mono text-[0.62rem] tabular-nums text-ink3">
+                ×{item.count}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function NoKeySection({ chordNames }: { chordNames: string[] }) {
+  const t = useT();
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-ink2">{t('harmonic.noKey')}</p>
+      {chordNames.length > 0 ? (
+        <ul className="flex flex-wrap gap-1.5" aria-label={t('details.chordsAria')}>
+          {chordNames.map((chord) => (
+            <li
+              key={chord}
+              className="border border-line px-2 py-0.5 font-display text-base font-semibold leading-snug text-ink"
+            >
+              {chord}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function ConfidenceSection({ confidence }: { confidence: ConfidenceSummary }) {
+  const t = useT();
+  return (
+    <div className="border-t border-line pt-3">
+      <p className="font-mono text-[0.62rem] uppercase tracking-[0.1em] text-ink3">
+        {t('harmonic.averageConfidence', { percent: percent(confidence.average) })}
+        {confidence.low > 0
+          ? ` · ${t(
+              confidence.total === 1 ? 'harmonic.doubtfulOne' : 'harmonic.doubtfulOther',
+              { low: confidence.low, total: confidence.total },
+            )}`
+          : ''}
+      </p>
+      {confidence.low > 0 ? (
+        <p className="mt-1 text-xs leading-relaxed text-ink2">
+          {t('harmonic.lowConfidenceHelp')}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function HarmonicAnalysis({
   segments,
   harmonyKey,
@@ -112,64 +211,11 @@ export function HarmonicAnalysis({
         <div className={bare ? 'space-y-4' : 'space-y-4 px-4 py-4'}>
           {harmonyKey ? (
             <>
-              <div>
-                <h3 className="eyebrow">{t('harmonic.progression')}</h3>
-                {progression.length > 0 ? (
-                  <ol
-                    className="mt-2 flex flex-wrap items-center gap-1.5"
-                    aria-label={t('harmonic.progressionAria')}
-                  >
-                    {progression.map((degree, index) => (
-                      <li
-                        key={`${index}-${degree}`}
-                        className="degree-chip font-mono text-[0.7rem] font-semibold tabular-nums"
-                      >
-                        {degree}
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="mt-2 text-xs text-ink3">{t('harmonic.noChanges')}</p>
-                )}
-              </div>
-
-              <div>
-                <h3 className="eyebrow">{t('harmonic.byDegree')}</h3>
-                <ul className="mt-2 space-y-1" aria-label={t('harmonic.degreesAria')}>
-                  {degrees.map((item) => (
-                    <li key={`${item.chord}-${item.degree}`} className="flex items-baseline gap-2">
-                      <span className="min-w-[2.5rem] font-mono text-[0.7rem] font-semibold tabular-nums text-accent">
-                        {item.degree}
-                      </span>
-                      <span className="font-display text-sm font-semibold text-ink">
-                        {item.chord}
-                      </span>
-                      {item.count > 1 ? (
-                        <span className="ml-auto font-mono text-[0.62rem] tabular-nums text-ink3">
-                          ×{item.count}
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ProgressionSection progression={progression} />
+              <DegreesSection degrees={degrees} />
             </>
           ) : (
-            <div className="space-y-3">
-              <p className="text-sm text-ink2">{t('harmonic.noKey')}</p>
-              {chordNames.length > 0 ? (
-                <ul className="flex flex-wrap gap-1.5" aria-label={t('details.chordsAria')}>
-                  {chordNames.map((chord) => (
-                    <li
-                      key={chord}
-                      className="border border-line px-2 py-0.5 font-display text-base font-semibold leading-snug text-ink"
-                    >
-                      {chord}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+            <NoKeySection chordNames={chordNames} />
           )}
 
           {capo > 0 ? (
@@ -178,24 +224,7 @@ export function HarmonicAnalysis({
             </p>
           ) : null}
 
-          {confidence ? (
-            <div className="border-t border-line pt-3">
-              <p className="font-mono text-[0.62rem] uppercase tracking-[0.1em] text-ink3">
-                {t('harmonic.averageConfidence', { percent: percent(confidence.average) })}
-                {confidence.low > 0
-                  ? ` · ${t(
-                      confidence.total === 1 ? 'harmonic.doubtfulOne' : 'harmonic.doubtfulOther',
-                      { low: confidence.low, total: confidence.total },
-                    )}`
-                  : ''}
-              </p>
-              {confidence.low > 0 ? (
-                <p className="mt-1 text-xs leading-relaxed text-ink2">
-                  {t('harmonic.lowConfidenceHelp')}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+          {confidence ? <ConfidenceSection confidence={confidence} /> : null}
         </div>
       )}
     </section>

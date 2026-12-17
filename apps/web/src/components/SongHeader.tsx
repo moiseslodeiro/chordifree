@@ -34,6 +34,58 @@ export interface SongHeaderProps {
   onSave: (song: Song) => void;
 }
 
+function ReanalyzingBanner({
+  reanalyzing,
+  progress,
+  onCancel,
+}: {
+  reanalyzing: boolean;
+  progress: number | null;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  if (!reanalyzing) return null;
+  return (
+    <div
+      className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel-2/40 px-4 py-3"
+      role="status"
+      aria-live="polite"
+    >
+      <span
+        aria-hidden="true"
+        className="inline-block size-2 shrink-0 animate-pulse rounded-full bg-accent"
+      />
+      <span className="text-sm text-ink2">
+        {progress !== null
+          ? t('app.reanalyzingProgress', { progress: Math.round(progress) })
+          : t('song.reanalyzing')}
+      </span>
+      <div
+        className="h-[3px] min-w-[6rem] flex-1 overflow-hidden bg-line"
+        role="progressbar"
+        aria-label={t('progress.aria')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress ?? 0)}
+      >
+        <div
+          className="h-full origin-left bg-accent transition-transform duration-300"
+          style={{
+            transform: `scaleX(${Math.max(4, Math.min(100, progress ?? 0)) / 100})`,
+          }}
+        />
+      </div>
+      <button
+        type="button"
+        className="btn btn-ghost min-h-0 px-3 py-1 text-xs"
+        onClick={onCancel}
+      >
+        {t('progress.cancel')}
+      </button>
+    </div>
+  );
+}
+
 /** Song title block, primary actions and the overflow menu. */
 export function SongHeader({
   song,
@@ -205,45 +257,11 @@ export function SongHeader({
         </div>
       </div>
 
-      {reanalyzing ? (
-        <div
-          className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel-2/40 px-4 py-3"
-          role="status"
-          aria-live="polite"
-        >
-          <span
-            aria-hidden="true"
-            className="inline-block size-2 shrink-0 animate-pulse rounded-full bg-accent"
-          />
-          <span className="text-sm text-ink2">
-            {reanalyzeProgress !== null
-              ? t('app.reanalyzingProgress', { progress: Math.round(reanalyzeProgress) })
-              : t('song.reanalyzing')}
-          </span>
-          <div
-            className="h-[3px] min-w-[6rem] flex-1 overflow-hidden bg-line"
-            role="progressbar"
-            aria-label={t('progress.aria')}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(reanalyzeProgress ?? 0)}
-          >
-            <div
-              className="h-full origin-left bg-accent transition-transform duration-300"
-              style={{
-                transform: `scaleX(${Math.max(4, Math.min(100, reanalyzeProgress ?? 0)) / 100})`,
-              }}
-            />
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost min-h-0 px-3 py-1 text-xs"
-            onClick={onCancelReanalyze}
-          >
-            {t('progress.cancel')}
-          </button>
-        </div>
-      ) : null}
+      <ReanalyzingBanner
+        reanalyzing={reanalyzing}
+        progress={reanalyzeProgress}
+        onCancel={onCancelReanalyze}
+      />
     </header>
   );
 }

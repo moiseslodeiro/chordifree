@@ -76,190 +76,240 @@ interface AppRoutesProps {
   onOpenAnalysis: (videoId: string) => Promise<boolean>;
 }
 
-export function AppRoutes({
-  route,
-  song,
-  audioUrl,
-  forceFake,
-  dirty,
-  songs,
-  history,
-  notice,
-  storage,
-  preferences,
-  health,
-  features,
-  audioCache,
-  cloud,
-  setlists,
-  currentSetlist,
-  reanalyzingId,
-  reanalyzeProgress,
-  onDismissNotice,
-  onNavigate,
-  onAnalyzed,
-  onQueueAnalyzed,
-  onImport,
-  onExport,
-  onClearCache,
-  onClearAudioCache,
-  onDeleteSong,
-  onCreateSetlist,
-  onDeleteSetlist,
-  onRenameSetlist,
-  onAddSetlistSong,
-  onRemoveSetlistSong,
-  onMoveSetlistSong,
-  onChangeSong,
-  onSaveSong,
-  onAddToSetlist,
-  onCreateSetlistWithSong,
-  onReanalyze,
-  onCancelReanalyze,
-  onPreferences,
-  collabShare,
-  collabLoading,
-  collabUid,
-  canCollaborate,
-  onShareCollab,
-  onLoadCollabRevision,
-  onApplyCollabRevision,
-  onRefreshCollab,
-  onOpenAnalysis,
-}: AppRoutesProps) {
+function CollabOpening() {
   const t = useT();
+  return (
+    <p className="py-24 text-center text-sm text-ink3" role="status">
+      {t('collab.opening')}
+    </p>
+  );
+}
+
+function HomeRoute(props: AppRoutesProps) {
+  const {
+    storage,
+    preferences,
+    health,
+    features,
+    notice,
+    onDismissNotice,
+    onAnalyzed,
+    onQueueAnalyzed,
+  } = props;
+  return (
+    <Home
+      storage={storage}
+      preferences={preferences}
+      analyzerVersion={health.version}
+      analyzerStatus={health.status}
+      extractorStatus={health.extractor}
+      extractorVersion={health.extractorVersion}
+      notice={notice}
+      onDismissNotice={onDismissNotice}
+      onAnalyzed={onAnalyzed}
+      onQueueAnalyzed={onQueueAnalyzed}
+      youtubeMode={features?.features.youtube ?? 'direct'}
+    />
+  );
+}
+
+function LibraryRoute(props: AppRoutesProps) {
+  const {
+    songs,
+    history,
+    notice,
+    onDismissNotice,
+    onExport,
+    onImport,
+    storage,
+    onClearCache,
+    audioCache,
+    onClearAudioCache,
+    cloud,
+    onNavigate,
+    onDeleteSong,
+  } = props;
+  return (
+    <LibraryList
+      songs={songs}
+      history={history}
+      notice={notice}
+      onDismissNotice={onDismissNotice}
+      onExport={onExport}
+      onImport={onImport}
+      cache={analysisCacheStats(storage)}
+      onClearCache={onClearCache}
+      audioCache={audioCache ?? undefined}
+      onClearAudioCache={onClearAudioCache}
+      cloud={cloud}
+      onOpen={(id) => onNavigate({ name: 'song', id })}
+      onDelete={onDeleteSong}
+      onBack={() => onNavigate({ name: 'home' })}
+      onHome={() => onNavigate({ name: 'home' })}
+    />
+  );
+}
+
+function AdminRoute(props: AppRoutesProps) {
+  const { onNavigate, onOpenAnalysis } = props;
+  return (
+    <AdminAccess onBack={() => onNavigate({ name: 'library' })} onOpenVideo={onOpenAnalysis} />
+  );
+}
+
+function StemsRoute(props: AppRoutesProps) {
+  const { onNavigate, songs } = props;
+  return (
+    <StemsLibrary
+      onBack={() => onNavigate({ name: 'library' })}
+      songs={songs}
+      onOpenSong={(id) => onNavigate({ name: 'song', id })}
+    />
+  );
+}
+
+function SetlistsRoute(props: AppRoutesProps) {
+  const { setlists, songs, onCreateSetlist, onDeleteSetlist, onNavigate } = props;
+  return (
+    <SetlistList
+      setlists={setlists}
+      songs={songs}
+      onCreate={onCreateSetlist}
+      onDelete={onDeleteSetlist}
+      onOpen={(id) => onNavigate({ name: 'setlist', id })}
+      onBack={() => onNavigate({ name: 'home' })}
+    />
+  );
+}
+
+function SetlistRoute(props: AppRoutesProps & { currentSetlist: Setlist }) {
+  const {
+    currentSetlist,
+    songs,
+    onRenameSetlist,
+    onDeleteSetlist,
+    onAddSetlistSong,
+    onRemoveSetlistSong,
+    onMoveSetlistSong,
+    onNavigate,
+  } = props;
+  return (
+    <SetlistView
+      setlist={currentSetlist}
+      songs={songs}
+      onRename={(name) => onRenameSetlist(currentSetlist.id, name)}
+      onDelete={() => onDeleteSetlist(currentSetlist.id)}
+      onAddSong={(songId) => onAddSetlistSong(currentSetlist.id, songId)}
+      onRemoveSong={(songId) => onRemoveSetlistSong(currentSetlist.id, songId)}
+      onMoveSong={(songId, direction) => onMoveSetlistSong(currentSetlist.id, songId, direction)}
+      onOpenSong={(songId) => onNavigate({ name: 'song', id: songId })}
+      onBack={() => onNavigate({ name: 'setlists' })}
+    />
+  );
+}
+
+function SongRoute(props: AppRoutesProps & { song: Song }) {
+  const {
+    song,
+    audioUrl,
+    forceFake,
+    songs,
+    dirty,
+    preferences,
+    notice,
+    onDismissNotice,
+    onChangeSong,
+    onSaveSong,
+    setlists,
+    onAddToSetlist,
+    onCreateSetlistWithSong,
+    onReanalyze,
+    onCancelReanalyze,
+    reanalyzingId,
+    reanalyzeProgress,
+    onNavigate,
+    onPreferences,
+    collabShare,
+    collabLoading,
+    collabUid,
+    canCollaborate,
+    onShareCollab,
+    onLoadCollabRevision,
+    onApplyCollabRevision,
+    onRefreshCollab,
+  } = props;
+  return (
+    <SongView
+      song={song}
+      audioUrl={audioUrl}
+      forceFake={forceFake}
+      saved={songs.some((item) => item.id === song.id)}
+      dirty={dirty}
+      simplifyChords={preferences.simplifyChords}
+      reduceChords={preferences.reduceChords}
+      reduceChordsMax={preferences.reduceChordsMax}
+      instrument={preferences.instrument}
+      gridView={preferences.gridView}
+      notice={notice}
+      onDismissNotice={onDismissNotice}
+      onChange={onChangeSong}
+      onSave={onSaveSong}
+      setlists={setlists}
+      onAddToSetlist={(setlistId) => onAddToSetlist(setlistId, song)}
+      onCreateSetlistWithSong={(name) => onCreateSetlistWithSong(name, song)}
+      onReanalyze={() => onReanalyze(song)}
+      onCancelReanalyze={onCancelReanalyze}
+      reanalyzing={reanalyzingId === song.id}
+      reanalyzeProgress={reanalyzingId === song.id ? reanalyzeProgress : null}
+      onBack={() => onNavigate({ name: 'home' })}
+      onOpenLibrary={() => onNavigate({ name: 'library' })}
+      onOpenStems={() => onNavigate({ name: 'stems' })}
+      onPreferences={onPreferences}
+      language={preferences.language}
+      collabShare={collabShare}
+      collabLoading={collabLoading}
+      collabUid={collabUid}
+      canCollaborate={canCollaborate}
+      onShareCollab={onShareCollab}
+      onLoadCollabRevision={onLoadCollabRevision}
+      onApplyCollabRevision={onApplyCollabRevision}
+      onRefreshCollab={onRefreshCollab}
+    />
+  );
+}
+
+export function AppRoutes(props: AppRoutesProps) {
+  const { route, currentSetlist, song } = props;
   if (route.name === 'collab') {
-    return (
-      <p className="py-24 text-center text-sm text-ink3" role="status">
-        {t('collab.opening')}
-      </p>
-    );
+    return <CollabOpening />;
   }
 
   if (route.name === 'home') {
-    return (
-      <Home
-        storage={storage}
-        preferences={preferences}
-        analyzerVersion={health.version}
-        analyzerStatus={health.status}
-        extractorStatus={health.extractor}
-        extractorVersion={health.extractorVersion}
-        notice={notice}
-        onDismissNotice={onDismissNotice}
-        onAnalyzed={onAnalyzed}
-        onQueueAnalyzed={onQueueAnalyzed}
-        youtubeMode={features?.features.youtube ?? 'direct'}
-      />
-    );
+    return <HomeRoute {...props} />;
   }
 
   if (route.name === 'library') {
-    return (
-      <LibraryList
-        songs={songs}
-        history={history}
-        notice={notice}
-        onDismissNotice={onDismissNotice}
-        onExport={onExport}
-        onImport={onImport}
-        cache={analysisCacheStats(storage)}
-        onClearCache={onClearCache}
-        audioCache={audioCache ?? undefined}
-        onClearAudioCache={onClearAudioCache}
-        cloud={cloud}
-        onOpen={(id) => onNavigate({ name: 'song', id })}
-        onDelete={onDeleteSong}
-        onBack={() => onNavigate({ name: 'home' })}
-        onHome={() => onNavigate({ name: 'home' })}
-      />
-    );
+    return <LibraryRoute {...props} />;
   }
 
   if (route.name === 'admin') {
-    return (
-      <AdminAccess onBack={() => onNavigate({ name: 'library' })} onOpenVideo={onOpenAnalysis} />
-    );
+    return <AdminRoute {...props} />;
   }
 
   if (route.name === 'stems') {
-    return (
-      <StemsLibrary
-        onBack={() => onNavigate({ name: 'library' })}
-        songs={songs}
-        onOpenSong={(id) => onNavigate({ name: 'song', id })}
-      />
-    );
+    return <StemsRoute {...props} />;
   }
 
   if (route.name === 'setlists') {
-    return (
-      <SetlistList
-        setlists={setlists}
-        songs={songs}
-        onCreate={onCreateSetlist}
-        onDelete={onDeleteSetlist}
-        onOpen={(id) => onNavigate({ name: 'setlist', id })}
-        onBack={() => onNavigate({ name: 'home' })}
-      />
-    );
+    return <SetlistsRoute {...props} />;
   }
 
   if (route.name === 'setlist' && currentSetlist) {
-    return (
-      <SetlistView
-        setlist={currentSetlist}
-        songs={songs}
-        onRename={(name) => onRenameSetlist(currentSetlist.id, name)}
-        onDelete={() => onDeleteSetlist(currentSetlist.id)}
-        onAddSong={(songId) => onAddSetlistSong(currentSetlist.id, songId)}
-        onRemoveSong={(songId) => onRemoveSetlistSong(currentSetlist.id, songId)}
-        onMoveSong={(songId, direction) => onMoveSetlistSong(currentSetlist.id, songId, direction)}
-        onOpenSong={(songId) => onNavigate({ name: 'song', id: songId })}
-        onBack={() => onNavigate({ name: 'setlists' })}
-      />
-    );
+    return <SetlistRoute {...props} currentSetlist={currentSetlist} />;
   }
 
   if (route.name === 'song' && song) {
-    return (
-      <SongView
-        song={song}
-        audioUrl={audioUrl}
-        forceFake={forceFake}
-        saved={songs.some((item) => item.id === song.id)}
-        dirty={dirty}
-        simplifyChords={preferences.simplifyChords}
-        reduceChords={preferences.reduceChords}
-        reduceChordsMax={preferences.reduceChordsMax}
-        instrument={preferences.instrument}
-        gridView={preferences.gridView}
-        notice={notice}
-        onDismissNotice={onDismissNotice}
-        onChange={onChangeSong}
-        onSave={onSaveSong}
-        setlists={setlists}
-        onAddToSetlist={(setlistId) => onAddToSetlist(setlistId, song)}
-        onCreateSetlistWithSong={(name) => onCreateSetlistWithSong(name, song)}
-        onReanalyze={() => onReanalyze(song)}
-        onCancelReanalyze={onCancelReanalyze}
-        reanalyzing={reanalyzingId === song.id}
-        reanalyzeProgress={reanalyzingId === song.id ? reanalyzeProgress : null}
-        onBack={() => onNavigate({ name: 'home' })}
-        onOpenLibrary={() => onNavigate({ name: 'library' })}
-        onOpenStems={() => onNavigate({ name: 'stems' })}
-        onPreferences={onPreferences}
-        language={preferences.language}
-        collabShare={collabShare}
-        collabLoading={collabLoading}
-        collabUid={collabUid}
-        canCollaborate={canCollaborate}
-        onShareCollab={onShareCollab}
-        onLoadCollabRevision={onLoadCollabRevision}
-        onApplyCollabRevision={onApplyCollabRevision}
-        onRefreshCollab={onRefreshCollab}
-      />
-    );
+    return <SongRoute {...props} song={song} />;
   }
 
   return null;

@@ -8,7 +8,7 @@ import {
   type Notation,
   type Quality,
 } from '@chordifree/chords';
-import { buildBeatGrid } from '../grid/beats';
+import { buildBeatGrid, type BeatBar } from '../grid/beats';
 import type { Instrument } from '../types';
 
 /**
@@ -304,6 +304,87 @@ function clefXml(clef: ScoreClef, number?: number): string {
   return `<clef${numberAttr}><sign>${clef.sign}</sign><line>${clef.line}</line>${octave}</clef>`;
 }
 
+function measureAttributesXml(clef: ScoreClef, fifths: number, size: number): string {
+  return `<attributes><divisions>4</divisions><key><fifths>${fifths}</fifths></key><time><beats>${size}</beats><beat-type>4</beat-type></time>${
+    clef.staves === 2 ? '<staves>2</staves>' : ''
+  }${clefXml(clef, clef.staves === 2 ? 1 : undefined)}${
+    clef.staves === 2 ? clefXml({ sign: 'F', line: 4, staves: 2 }, 2) : ''
+  }</attributes>`;
+}
+
+function measureDirectionsXml(input: ScoreInput): string[] {
+  const directions: string[] = [];
+  if (input.tempo && Number.isFinite(input.tempo)) {
+    const tempo = Math.round(input.tempo);
+    directions.push(
+      `<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${tempo}</per-minute></metronome></direction-type><sound tempo="${tempo}"/></direction>`,
+    );
+  }
+  if (input.capo && input.capo > 0) {
+    directions.push(
+      `<direction placement="above"><direction-type><words>Capo ${input.capo}</words></direction-type></direction>`,
+    );
+  }
+  return directions;
+}
+
+function renderStaffs(
+  events: ScoreEvent[],
+  clef: ScoreClef,
+  input: ScoreInput,
+  useFlats: boolean,
+): { content: string[]; staffOne: string; staffTwo: string } {
+  const content: string[] = [];
+  let staffOne = '';
+  let staffTwo = '';
+  for (const event of events) {
+    if (!event.chord) {
+      staffOne += renderRest(event.beats, 1);
+      if (clef.staves === 2) staffTwo += renderRest(event.beats, 2);
+      continue;
+    }
+    content.push(harmonyXml(event.chord, input.notation, input.accidental, useFlats));
+    const notes = chordNotes(event.chord, input.instrument);
+    staffOne += renderPitched(notes.treble, event.beats, 1, useFlats);
+    if (clef.staves === 2) {
+      staffTwo += notes.bass.length
+        ? renderPitched(notes.bass, event.beats, 2, useFlats)
+        : renderRest(event.beats, 2);
+    }
+  }
+  return { content, staffOne, staffTwo };
+}
+
+function renderMeasure(
+  bar: BeatBar,
+  index: number,
+  size: number,
+  input: ScoreInput,
+  useFlats: boolean,
+  clef: ScoreClef,
+  fifths: number,
+): string {
+  const events = eventsForBar(
+    bar.cells.map((cell) => cell?.chord ?? null),
+    size,
+  );
+  const content: string[] = [];
+  if (index === 0) {
+    content.push(measureAttributesXml(clef, fifths, size));
+    content.push(...measureDirectionsXml(input));
+  }
+  const staffs = renderStaffs(events, clef, input, useFlats);
+  content.push(...staffs.content);
+  if (clef.staves === 2) {
+    content.push(staffs.staffOne, `<backup><duration>${size * 4}</duration></backup>`, staffs.staffTwo);
+  } else {
+    content.push(staffs.staffOne);
+  }
+  const implicit =
+    events.reduce((sum, event) => sum + event.beats, 0) < size ? ' implicit="yes"' : '';
+  return `<measure number="${index + 1}"${implicit}>${content.join('')}</measure>`;
+}
+
 export function buildMusicXml(input: ScoreInput): string {
   const size =
     Number.isFinite(input.beatsPerBar) && input.beatsPerBar > 0 ? Math.floor(input.beatsPerBar) : 4;
@@ -313,65 +394,9 @@ export function buildMusicXml(input: ScoreInput): string {
   const measureBeats = input.beats.length > 0 ? input.beats : fallbackBeats(input.duration);
   const bars = buildBeatGrid(input.segments, measureBeats, size, input.duration);
 
-  const parts: string[] = [];
-
-  bars.forEach((bar, index) => {
-    const events = eventsForBar(
-      bar.cells.map((cell) => cell?.chord ?? null),
-      size,
-    );
-    const content: string[] = [];
-
-    if (index === 0) {
-      content.push(
-        `<attributes><divisions>4</divisions><key><fifths>${fifths}</fifths></key><time><beats>${size}</beats><beat-type>4</beat-type></time>${
-          clef.staves === 2 ? '<staves>2</staves>' : ''
-        }${clefXml(clef, clef.staves === 2 ? 1 : undefined)}${
-          clef.staves === 2 ? clefXml({ sign: 'F', line: 4, staves: 2 }, 2) : ''
-        }</attributes>`,
-      );
-
-      if (input.tempo && Number.isFinite(input.tempo)) {
-        const tempo = Math.round(input.tempo);
-        content.push(
-          `<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${tempo}</per-minute></metronome></direction-type><sound tempo="${tempo}"/></direction>`,
-        );
-      }
-      if (input.capo && input.capo > 0) {
-        content.push(
-          `<direction placement="above"><direction-type><words>Capo ${input.capo}</words></direction-type></direction>`,
-        );
-      }
-    }
-
-    let staffOne = '';
-    let staffTwo = '';
-    for (const event of events) {
-      if (!event.chord) {
-        staffOne += renderRest(event.beats, 1);
-        if (clef.staves === 2) staffTwo += renderRest(event.beats, 2);
-        continue;
-      }
-      content.push(harmonyXml(event.chord, input.notation, input.accidental, useFlats));
-      const notes = chordNotes(event.chord, input.instrument);
-      staffOne += renderPitched(notes.treble, event.beats, 1, useFlats);
-      if (clef.staves === 2) {
-        staffTwo += notes.bass.length
-          ? renderPitched(notes.bass, event.beats, 2, useFlats)
-          : renderRest(event.beats, 2);
-      }
-    }
-
-    if (clef.staves === 2) {
-      content.push(staffOne, `<backup><duration>${size * 4}</duration></backup>`, staffTwo);
-    } else {
-      content.push(staffOne);
-    }
-
-    const implicit =
-      events.reduce((sum, event) => sum + event.beats, 0) < size ? ' implicit="yes"' : '';
-    parts.push(`<measure number="${index + 1}"${implicit}>${content.join('')}</measure>`);
-  });
+  const parts = bars.map((bar, index) =>
+    renderMeasure(bar, index, size, input, useFlats, clef, fifths),
+  );
 
   const title = escapeXml(input.title || 'Untitled');
   const artist = input.artist

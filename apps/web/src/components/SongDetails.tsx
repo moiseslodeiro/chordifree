@@ -33,6 +33,66 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+type Translate = ReturnType<typeof useT>;
+
+function capoValue(t: Translate, capo: number, capoKeyLabel: string | null): string {
+  if (capo === 0) return t('display.noCapo');
+  const fret = t('display.fret', { fret: capo });
+  return capoKeyLabel ? `${fret} · ${capoKeyLabel}` : fret;
+}
+
+function orDash(value: string | number | null): string | number {
+  return value ?? '—';
+}
+
+function MeterControl({
+  beatsPerBar,
+  onChangeMeter,
+}: {
+  beatsPerBar: number;
+  onChangeMeter?: (beatsPerBar: number) => void;
+}) {
+  const t = useT();
+  if (!onChangeMeter) return <>{`${beatsPerBar}/4`}</>;
+  return (
+    <select
+      className="cursor-pointer border-0 bg-transparent p-0 text-right font-display text-base font-semibold text-ink underline decoration-line-strong underline-offset-4"
+      value={beatsPerBar}
+      onChange={(event) => onChangeMeter(Number(event.target.value))}
+      aria-label={t('details.meter')}
+    >
+      {[...new Set([2, 3, 4, beatsPerBar])]
+        .sort((a, b) => a - b)
+        .map((value) => (
+          <option key={value} value={value}>{`${value}/4`}</option>
+        ))}
+    </select>
+  );
+}
+
+function ChordsSection({ chords, bare }: { chords: string[]; bare: boolean }) {
+  const t = useT();
+  return (
+    <div className={bare ? 'border-t border-line pt-4' : 'border-t border-line px-4 py-4'}>
+      <h3 className="eyebrow">{t('details.chords')}</h3>
+      {chords.length > 0 ? (
+        <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={t('details.chordsAria')}>
+          {chords.map((chord) => (
+            <li
+              key={chord}
+              className="border border-line px-2 py-0.5 font-display text-base font-semibold leading-snug text-ink"
+            >
+              {chord}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-xs text-ink3">{t('details.noChords')}</p>
+      )}
+    </div>
+  );
+}
+
 export function SongDetails({
   keyLabel,
   relativeKeyLabel,
@@ -63,57 +123,20 @@ export function SongDetails({
       )}
 
       <dl className={bare ? 'space-y-2.5' : 'space-y-2.5 px-4 py-4'}>
-        <Row label={t('details.key')}>{keyLabel ?? '—'}</Row>
-        <Row label={t('details.relative')}>{relativeKeyLabel ?? '—'}</Row>
+        <Row label={t('details.key')}>{orDash(keyLabel)}</Row>
+        <Row label={t('details.relative')}>{orDash(relativeKeyLabel)}</Row>
         {showCapo ? (
-          <Row label={t('details.capo')}>
-            {capo === 0
-              ? t('display.noCapo')
-              : `${t('display.fret', { fret: capo })}${capoKeyLabel ? ` · ${capoKeyLabel}` : ''}`}
-          </Row>
+          <Row label={t('details.capo')}>{capoValue(t, capo, capoKeyLabel)}</Row>
         ) : null}
-        <Row label={t('details.bpm')}>{bpm ?? '—'}</Row>
+        <Row label={t('details.bpm')}>{orDash(bpm)}</Row>
         <Row label={t('details.meter')}>
-          {onChangeMeter ? (
-            <select
-              className="cursor-pointer border-0 bg-transparent p-0 text-right font-display text-base font-semibold text-ink underline decoration-line-strong underline-offset-4"
-              value={beatsPerBar}
-              onChange={(event) => onChangeMeter(Number(event.target.value))}
-              aria-label={t('details.meter')}
-            >
-              {[...new Set([2, 3, 4, beatsPerBar])]
-                .sort((a, b) => a - b)
-                .map((value) => (
-                  <option key={value} value={value}>{`${value}/4`}</option>
-                ))}
-            </select>
-          ) : (
-            `${beatsPerBar}/4`
-          )}
+          <MeterControl beatsPerBar={beatsPerBar} onChangeMeter={onChangeMeter} />
         </Row>
         <Row label={t('details.duration')}>{formatTime(duration)}</Row>
-        <Row label={t('details.artist')}>{artist ?? '—'}</Row>
+        <Row label={t('details.artist')}>{orDash(artist)}</Row>
       </dl>
 
-      {showChords ? (
-        <div className={bare ? 'border-t border-line pt-4' : 'border-t border-line px-4 py-4'}>
-          <h3 className="eyebrow">{t('details.chords')}</h3>
-          {chords.length > 0 ? (
-            <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={t('details.chordsAria')}>
-              {chords.map((chord) => (
-                <li
-                  key={chord}
-                  className="border border-line px-2 py-0.5 font-display text-base font-semibold leading-snug text-ink"
-                >
-                  {chord}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-xs text-ink3">{t('details.noChords')}</p>
-          )}
-        </div>
-      ) : null}
+      {showChords ? <ChordsSection chords={chords} bare={bare} /> : null}
     </section>
   );
 }

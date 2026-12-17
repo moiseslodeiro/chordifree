@@ -38,10 +38,7 @@ async function request(path, options) {
   return { response, body };
 }
 
-async function main() {
-  console.log(`Smoke test against ${apiUrl}`);
-  console.log(`Fixture: ${fixturePath}`);
-
+async function checkHealth() {
   const health = await request('/api/health').catch((error) => {
     fail(`Could not reach the API: ${error.message}`);
   });
@@ -49,12 +46,17 @@ async function main() {
   assert(health.body?.status === 'ok', 'The API does not report itself healthy');
   console.log(`✓ API healthy (analyzer: ${health.body.analyzer})`);
   assert(health.body.analyzer === 'ok', 'The analyzer is not available');
+}
 
+async function readFixture() {
   const bytes = await readFile(fixturePath).catch(() => {
     fail(`Fixture not found. Generate one with scripts/fixtures/make-fixture.sh`);
   });
   assert(bytes.length > 0, 'The fixture is empty');
+  return bytes;
+}
 
+async function createJob(bytes) {
   const form = new FormData();
   form.append('file', new Blob([bytes], { type: 'audio/wav' }), 'chords.wav');
   const created = await request('/api/analyses', { method: 'POST', body: form });
@@ -63,21 +65,86 @@ async function main() {
     `POST /api/analyses returned ${created.response.status}: ${JSON.stringify(created.body)}`,
   );
   assert(typeof created.body?.id === 'string', 'The response does not include a job id');
-  const jobId = created.body.id;
-  console.log(`✓ Job created: ${jobId}`);
+  console.log(`✓ Job created: ${created.body.id}`);
+  return created.body;
+}
 
+async function waitForJob(job) {
   const deadline = Date.now() + timeoutMs;
-  let job = created.body;
-  while (job.status !== 'done' && job.status !== 'error') {
+  let current = job;
+  while (current.status !== 'done' && current.status !== 'error') {
     if (Date.now() > deadline) fail(`The analysis did not finish within ${timeoutMs / 1000} s`);
     await new Promise((resolvePromise) => setTimeout(resolvePromise, pollMs));
-    const polled = await request(`/api/analyses/${jobId}`);
-    assert(polled.response.ok, `GET /api/analyses/${jobId} returned ${polled.response.status}`);
-    job = polled.body;
-    process.stdout.write(`  status: ${job.status} (${job.progress ?? 0}%)\r`);
+    const polled = await request(`/api/analyses/${job.id}`);
+    assert(
+      polled.response.ok,
+      `GET /api/analyses/${job.id} returned ${polled.response.status}`,
+    );
+    current = polled.body;
+    process.stdout.write(`  status: ${current.status} (${current.progress ?? 0}%)\r`);
   }
   process.stdout.write('\n');
+  return current;
+}
 
+function assertSegmentTimes(segment, index, previousEnd, previousStart) {
+  assert(
+    typeof segment.start === 'number' && typeof segment.end === 'number',
+    `Segment ${index} has no numeric times`,
+  );
+  assert(segment.end > segment.start, `Segment ${index} has no positive duration`);
+  assert(
+    segment.start >= previousEnd - 1e-3,
+    `Segment ${index} overlaps the previous one`,
+  );
+  assert(segment.start >= previousStart, `Segment ${index} breaks the order`);
+}
+
+function assertChord(segment, index) {
+  if (segment.chord === null) return;
+  assert(
+    Number.isInteger(segment.chord?.root) &&
+      segment.chord.root >= 0 &&
+      segment.chord.root <= 11,
+    `Segment ${index} chord has no valid root`,
+  );
+  assert(
+    typeof segment.chord?.quality === 'string' && segment.chord.quality.length > 0,
+    `Segment ${index} chord has no quality`,
+  );
+}
+
+function validateSegments(result) {
+  let previousEnd = 0;
+  let previousStart = -Infinity;
+  for (const [index, segment] of result.segments.entries()) {
+    assertSegmentTimes(segment, index, previousEnd, previousStart);
+    assertChord(segment, index);
+    previousEnd = segment.end;
+    previousStart = segment.start;
+  }
+
+  const lastEnd = result.segments.at(-1).end;
+  assert(
+    Math.abs(result.duration - lastEnd) <= 1,
+    `The timeline ends at ${lastEnd}s but the audio lasts ${result.duration}s`,
+  );
+}
+
+function validateBeats(result) {
+  if (!Array.isArray(result.beats)) return;
+  let previousBeat = -Infinity;
+  for (const beat of result.beats) {
+    assert(
+      Number.isFinite(beat) && beat >= 0 && beat <= result.duration,
+      `Beat out of range: ${beat}`,
+    );
+    assert(beat > previousBeat, 'Beats are not sorted or contain duplicates');
+    previousBeat = beat;
+  }
+}
+
+function validateResult(job) {
   if (job.status === 'error') {
     fail(`The analysis failed: ${job.error?.code ?? 'UNKNOWN'} — ${job.error?.message ?? ''}`);
   }
@@ -90,52 +157,20 @@ async function main() {
   );
   assert(Array.isArray(result.segments) && result.segments.length > 0, 'There are no segments');
 
-  let previousEnd = 0;
-  let previousStart = -Infinity;
-  for (const [index, segment] of result.segments.entries()) {
-    assert(
-      typeof segment.start === 'number' && typeof segment.end === 'number',
-      `Segment ${index} has no numeric times`,
-    );
-    assert(segment.end > segment.start, `Segment ${index} has no positive duration`);
-    assert(
-      segment.start >= previousEnd - 1e-3,
-      `Segment ${index} overlaps the previous one`,
-    );
-    assert(segment.start >= previousStart, `Segment ${index} breaks the order`);
-    if (segment.chord !== null) {
-      assert(
-        Number.isInteger(segment.chord?.root) &&
-          segment.chord.root >= 0 &&
-          segment.chord.root <= 11,
-        `Segment ${index} chord has no valid root`,
-      );
-      assert(
-        typeof segment.chord?.quality === 'string' && segment.chord.quality.length > 0,
-        `Segment ${index} chord has no quality`,
-      );
-    }
-    previousEnd = segment.end;
-    previousStart = segment.start;
-  }
+  validateSegments(result);
+  validateBeats(result);
+  return result;
+}
 
-  const lastEnd = result.segments.at(-1).end;
-  assert(
-    Math.abs(result.duration - lastEnd) <= 1,
-    `The timeline ends at ${lastEnd}s but the audio lasts ${result.duration}s`,
-  );
+async function main() {
+  console.log(`Smoke test against ${apiUrl}`);
+  console.log(`Fixture: ${fixturePath}`);
 
-  if (Array.isArray(result.beats)) {
-    let previousBeat = -Infinity;
-    for (const beat of result.beats) {
-      assert(
-        Number.isFinite(beat) && beat >= 0 && beat <= result.duration,
-        `Beat out of range: ${beat}`,
-      );
-      assert(beat > previousBeat, 'Beats are not sorted or contain duplicates');
-      previousBeat = beat;
-    }
-  }
+  await checkHealth();
+  const bytes = await readFixture();
+  const job = await createJob(bytes);
+  const finished = await waitForJob(job);
+  const result = validateResult(finished);
 
   console.log(
     `✓ ${result.segments.length} valid segments, ${result.beats?.length ?? 0} beats, ` +

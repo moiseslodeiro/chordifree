@@ -28,7 +28,71 @@ import { useCollab } from './collab/useCollab';
 import { NicknameDialog } from './components/NicknameDialog';
 import { audioUrlForSong } from './lib/songState';
 import { hashFor, type Route } from './routing';
-import { songFromResult, type AppNotice, type CollabRevision, type Song } from './types';
+import { songFromResult, type AppNotice, type CollabRevision, type Setlist, type Song } from './types';
+
+function readFakePlayerFlag(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('fakePlayer') === '1'
+  );
+}
+
+function initialNoticeFor(
+  storage: ReturnType<typeof getStorage>,
+  t: ReturnType<typeof useT>,
+): AppNotice | null {
+  return hasQuarantinedData(storage) ? { message: t('app.storageCorrupt'), tone: 'warning' } : null;
+}
+
+function profileNickname(profile: ReturnType<typeof useProfile>['profile']): string | null {
+  return profile?.nickname ?? null;
+}
+
+function profileNicknameText(profile: ReturnType<typeof useProfile>['profile']): string {
+  return profileNickname(profile) ?? '';
+}
+
+function userIdFor(auth: ReturnType<typeof useAuth>): string | null {
+  return auth.user?.uid ?? null;
+}
+
+function currentSetlistFor(route: Route, setlists: Setlist[]): Setlist | null {
+  if (route.name !== 'setlist') return null;
+  return setlists.find((item) => item.id === route.id) ?? null;
+}
+
+function cloudRouteProps(enabled: boolean, cloud: ReturnType<typeof useCloudLibrary>) {
+  return enabled ? { status: cloud.status, onSync: cloud.syncNow } : undefined;
+}
+
+function UpdateNotices({
+  updateInfo,
+  updateNotice,
+  onDismissUpdate,
+  onDismissNotice,
+}: {
+  updateInfo: ReturnType<typeof useDesktopUpdates>['updateInfo'];
+  updateNotice: ReturnType<typeof useDesktopUpdates>['updateNotice'];
+  onDismissUpdate: () => void;
+  onDismissNotice: () => void;
+}) {
+  return (
+    <>
+      {updateInfo ? (
+        <UpdateBanner
+          version={updateInfo.version}
+          onDownload={() => window.chordifreeDesktop?.openExternal?.(updateInfo.url)}
+          onDismiss={onDismissUpdate}
+        />
+      ) : null}
+      {updateNotice ? (
+        <div className="mb-4">
+          <NoticeBanner message={updateNotice} tone="info" onDismiss={onDismissNotice} />
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 export default function App() {
   const t = useT();
@@ -37,9 +101,7 @@ export default function App() {
   const desktop = isDesktopApp();
   const [storage] = useState(getStorage);
   const [library] = useState(() => new Library(storage));
-  const [notice, setNotice] = useState<AppNotice | null>(() =>
-    hasQuarantinedData(storage) ? { message: t('app.storageCorrupt'), tone: 'warning' } : null,
-  );
+  const [notice, setNotice] = useState<AppNotice | null>(() => initialNoticeFor(storage, t));
   const { preferences, updatePreferences, resetGridView } = usePreferences(storage, setNotice);
   const health = useHealth();
   const { updateInfo, updateNotice, dismissUpdate, dismissNotice, checkForUpdatesNow } =
@@ -61,9 +123,7 @@ export default function App() {
   } = useSetlistActions({ storage, onSaveError: notifySaveError });
   const [history, setHistory] = useState<HistoryMap>(() => loadHistory(storage));
   const [songs, setSongs] = useState(() => library.list());
-  const forceFake =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('fakePlayer') === '1';
+  const forceFake = readFakePlayerFlag();
 
   const refreshLibrary = useCallback(() => {
     setSongs(library.list());
@@ -342,8 +402,9 @@ export default function App() {
     setNotice({ message: t('setlists.songAdded', { name: created.name }), tone: 'success' });
   };
 
-  const currentSetlist =
-    route.name === 'setlist' ? (setlists.find((setlist) => setlist.id === route.id) ?? null) : null;
+  const currentSetlist = currentSetlistFor(route, setlists);
+  const nicknameLabel = profileNickname(nickname.profile);
+  const nicknameInitial = profileNicknameText(nickname.profile);
 
   return (
     <div className="shell">
@@ -354,7 +415,7 @@ export default function App() {
         auth={auth}
         desktop={desktop}
         preferences={preferences}
-        nickname={nickname.profile?.nickname ?? null}
+        nickname={nicknameLabel}
         stemsAvailable={stemsAvailable}
         onEditNickname={() => setNicknameEditing(true)}
         onNavigate={navigate}
@@ -363,18 +424,12 @@ export default function App() {
       />
 
       <main id="main-content" tabIndex={-1} className="flex-1 py-7 sm:py-10">
-        {updateInfo ? (
-          <UpdateBanner
-            version={updateInfo.version}
-            onDownload={() => window.chordifreeDesktop?.openExternal?.(updateInfo.url)}
-            onDismiss={dismissUpdate}
-          />
-        ) : null}
-        {updateNotice ? (
-          <div className="mb-4">
-            <NoticeBanner message={updateNotice} tone="info" onDismiss={dismissNotice} />
-          </div>
-        ) : null}
+        <UpdateNotices
+          updateInfo={updateInfo}
+          updateNotice={updateNotice}
+          onDismissUpdate={dismissUpdate}
+          onDismissNotice={dismissNotice}
+        />
         <AppRoutes
           route={route}
           song={song}
@@ -389,7 +444,7 @@ export default function App() {
           health={health}
           features={auth.features}
           audioCache={audioCache}
-          cloud={cloudEnabled ? { status: cloud.status, onSync: cloud.syncNow } : undefined}
+          cloud={cloudRouteProps(cloudEnabled, cloud)}
           setlists={setlists}
           currentSetlist={currentSetlist}
           reanalyzingId={reanalyzingId}
@@ -421,7 +476,7 @@ export default function App() {
           onPreferences={updatePreferences}
           collabShare={collab.share}
           collabLoading={collab.loading}
-          collabUid={auth.user?.uid ?? null}
+          collabUid={userIdFor(auth)}
           canCollaborate={cloudEnabled}
           onShareCollab={handleShareCollab}
           onLoadCollabRevision={collab.loadRevision}
@@ -434,7 +489,7 @@ export default function App() {
       <NicknameDialog
         open={nickname.needsNickname || nicknameEditing}
         required={nickname.needsNickname}
-        initial={nickname.profile?.nickname ?? ''}
+        initial={nicknameInitial}
         onSave={async (value) => {
           await nickname.save(value);
         }}

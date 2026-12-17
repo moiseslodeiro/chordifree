@@ -34,10 +34,7 @@ interface LyricPair {
   value: string;
 }
 
-/** Line-level LCS so unchanged lyrics do not appear in the diff. */
-export function diffLines(before: string, after: string): LyricChange[] {
-  const left = before ? before.split('\n') : [];
-  const right = after ? after.split('\n') : [];
+function buildLcsTable(left: string[], right: string[]): number[][] {
   const rows = left.length;
   const cols = right.length;
   const table: number[][] = Array.from({ length: rows + 1 }, () =>
@@ -51,7 +48,12 @@ export function diffLines(before: string, after: string): LyricChange[] {
           : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
     }
   }
+  return table;
+}
 
+function buildLinePairs(left: string[], right: string[], table: number[][]): LyricPair[] {
+  const rows = left.length;
+  const cols = right.length;
   const pairs: LyricPair[] = [];
   let i = 0;
   let j = 0;
@@ -76,7 +78,10 @@ export function diffLines(before: string, after: string): LyricChange[] {
     pairs.push({ type: 'added', value: right[j]! });
     j += 1;
   }
+  return pairs;
+}
 
+function pairsToChanges(pairs: LyricPair[]): LyricChange[] {
   const changes: LyricChange[] = [];
   for (let index = 0; index < pairs.length; index += 1) {
     const pair = pairs[index]!;
@@ -93,7 +98,15 @@ export function diffLines(before: string, after: string): LyricChange[] {
   return changes;
 }
 
-export function diffSongs(before: Song, after: Song, format: ChordFormatter): SongDiff {
+/** Line-level LCS so unchanged lyrics do not appear in the diff. */
+export function diffLines(before: string, after: string): LyricChange[] {
+  const left = before ? before.split('\n') : [];
+  const right = after ? after.split('\n') : [];
+  const table = buildLcsTable(left, right);
+  return pairsToChanges(buildLinePairs(left, right, table));
+}
+
+function diffFields(before: Song, after: Song): FieldChange[] {
   const fields: FieldChange[] = [];
   const compare = (label: string, left: string, right: string) => {
     if (left !== right) fields.push({ label, before: left, after: right });
@@ -103,35 +116,58 @@ export function diffSongs(before: Song, after: Song, format: ChordFormatter): So
   compare('capo', String(before.capo ?? 0), String(after.capo ?? 0));
   compare('beatsPerBar', String(before.beatsPerBar ?? 4), String(after.beatsPerBar ?? 4));
   compare('transpose', String(before.transpose), String(after.transpose));
+  return fields;
+}
 
+function compareIndexedChords(
+  beforeSegments: Song['segments'],
+  afterSegments: Song['segments'],
+  format: ChordFormatter,
+): ChordChange[] {
   const chords: ChordChange[] = [];
-  const beforeSegments = before.segments;
-  const afterSegments = after.segments;
-  if (beforeSegments.length === afterSegments.length) {
-    afterSegments.forEach((segment, index) => {
-      const previous = beforeSegments[index]!;
-      const left = format(previous.chord);
-      const right = format(segment.chord);
-      if (left !== right) chords.push({ index, start: segment.start, before: left, after: right });
-    });
-  } else {
-    const left = beforeSegments.map((segment) => format(segment.chord));
-    const right = afterSegments.map((segment) => format(segment.chord));
-    const length = Math.max(left.length, right.length);
-    for (let index = 0; index < length; index += 1) {
-      const beforeLabel = left[index] ?? '';
-      const afterLabel = right[index] ?? '';
-      if (beforeLabel !== afterLabel) {
-        chords.push({
-          index,
-          start: afterSegments[index]?.start ?? beforeSegments[index]?.start ?? 0,
-          before: beforeLabel,
-          after: afterLabel,
-        });
-      }
+  afterSegments.forEach((segment, index) => {
+    const previous = beforeSegments[index]!;
+    const left = format(previous.chord);
+    const right = format(segment.chord);
+    if (left !== right) chords.push({ index, start: segment.start, before: left, after: right });
+  });
+  return chords;
+}
+
+function compareUnindexedChords(
+  beforeSegments: Song['segments'],
+  afterSegments: Song['segments'],
+  format: ChordFormatter,
+): ChordChange[] {
+  const chords: ChordChange[] = [];
+  const left = beforeSegments.map((segment) => format(segment.chord));
+  const right = afterSegments.map((segment) => format(segment.chord));
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const beforeLabel = left[index] ?? '';
+    const afterLabel = right[index] ?? '';
+    if (beforeLabel !== afterLabel) {
+      chords.push({
+        index,
+        start: afterSegments[index]?.start ?? beforeSegments[index]?.start ?? 0,
+        before: beforeLabel,
+        after: afterLabel,
+      });
     }
   }
+  return chords;
+}
 
+function diffSongChords(before: Song, after: Song, format: ChordFormatter): ChordChange[] {
+  if (before.segments.length === after.segments.length) {
+    return compareIndexedChords(before.segments, after.segments, format);
+  }
+  return compareUnindexedChords(before.segments, after.segments, format);
+}
+
+export function diffSongs(before: Song, after: Song, format: ChordFormatter): SongDiff {
+  const fields = diffFields(before, after);
+  const chords = diffSongChords(before, after, format);
   const lyrics = diffLines(before.lyrics ?? '', after.lyrics ?? '');
 
   return {

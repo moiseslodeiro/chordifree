@@ -16,6 +16,120 @@ interface AppHeaderProps {
   onDeleteCloudData: () => void;
 }
 
+type Translate = ReturnType<typeof useT>;
+
+function StatusBadge({
+  auth,
+  desktop,
+  t,
+}: {
+  auth: AuthValue;
+  desktop: boolean;
+  t: Translate;
+}) {
+  if (auth.mode === 'google') {
+    return <span className="badge hidden sm:inline-flex">{t('auth.eyebrow')}</span>;
+  }
+  return desktop ? null : <span className="badge hidden sm:inline-flex">{t('app.localOnly')}</span>;
+}
+
+function LanguageToggle({
+  preferences,
+  onPreferences,
+  t,
+}: {
+  preferences: Preferences;
+  onPreferences: (patch: Partial<Preferences>) => void;
+  t: Translate;
+}) {
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label={t('app.language')}>
+      <button
+        type="button"
+        className={preferences.language === 'en' ? 'tool-chip-active' : 'tool-chip'}
+        aria-pressed={preferences.language === 'en'}
+        onClick={() => onPreferences({ language: 'en' })}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        className={preferences.language === 'es' ? 'tool-chip-active' : 'tool-chip'}
+        aria-pressed={preferences.language === 'es'}
+        onClick={() => onPreferences({ language: 'es' })}
+      >
+        ES
+      </button>
+    </div>
+  );
+}
+
+function ThemeToggle({
+  preferences,
+  onPreferences,
+  t,
+}: {
+  preferences: Preferences;
+  onPreferences: (patch: Partial<Preferences>) => void;
+  t: Translate;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn min-h-0 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.12em]"
+      aria-pressed={preferences.theme === 'dark'}
+      onClick={() =>
+        onPreferences({
+          theme: preferences.theme === 'light' ? 'dark' : 'light',
+        })
+      }
+    >
+      {preferences.theme === 'light' ? t('app.themeLight') : t('app.themeDark')}
+    </button>
+  );
+}
+
+function AccountMenu({
+  auth,
+  nickname,
+  stemsAvailable,
+  t,
+  onNavigate,
+  onEditNickname,
+  onDeleteCloudData,
+}: {
+  auth: AuthValue;
+  nickname: string | null;
+  stemsAvailable: boolean;
+  t: Translate;
+  onNavigate: (route: Route) => void;
+  onEditNickname: () => void;
+  onDeleteCloudData: () => void;
+}) {
+  if (auth.mode !== 'google') return null;
+  return (
+    <ActionMenu
+      label={nickname ?? auth.user?.name ?? auth.user?.email ?? t('auth.signInTitle')}
+      items={[
+        ...(auth.admin
+          ? [{ label: t('auth.admin'), onSelect: () => onNavigate({ name: 'admin' }) }]
+          : []),
+        ...(stemsAvailable
+          ? [
+              {
+                label: t('stemsLibrary.manage'),
+                onSelect: () => onNavigate({ name: 'stems' }),
+              },
+            ]
+          : []),
+        { label: t('nickname.edit'), onSelect: onEditNickname },
+        { label: t('auth.deleteData'), onSelect: onDeleteCloudData },
+        { label: t('auth.signOut'), onSelect: auth.signOut },
+      ]}
+    />
+  );
+}
+
 export function AppHeader({
   auth,
   desktop,
@@ -48,11 +162,7 @@ export function AppHeader({
         </span>
       </button>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {auth.mode === 'google' ? (
-          <span className="badge hidden sm:inline-flex">{t('auth.eyebrow')}</span>
-        ) : desktop ? null : (
-          <span className="badge hidden sm:inline-flex">{t('app.localOnly')}</span>
-        )}
+        <StatusBadge auth={auth} desktop={desktop} t={t} />
         <button
           type="button"
           className="btn min-h-0 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.12em]"
@@ -76,57 +186,17 @@ export function AppHeader({
             {t('nav.stems')}
           </button>
         ) : null}
-        <div className="flex items-center gap-1" role="group" aria-label={t('app.language')}>
-          <button
-            type="button"
-            className={preferences.language === 'en' ? 'tool-chip-active' : 'tool-chip'}
-            aria-pressed={preferences.language === 'en'}
-            onClick={() => onPreferences({ language: 'en' })}
-          >
-            EN
-          </button>
-          <button
-            type="button"
-            className={preferences.language === 'es' ? 'tool-chip-active' : 'tool-chip'}
-            aria-pressed={preferences.language === 'es'}
-            onClick={() => onPreferences({ language: 'es' })}
-          >
-            ES
-          </button>
-        </div>
-        <button
-          type="button"
-          className="btn min-h-0 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.12em]"
-          aria-pressed={preferences.theme === 'dark'}
-          onClick={() =>
-            onPreferences({
-              theme: preferences.theme === 'light' ? 'dark' : 'light',
-            })
-          }
-        >
-          {preferences.theme === 'light' ? t('app.themeLight') : t('app.themeDark')}
-        </button>
-        {auth.mode === 'google' ? (
-          <ActionMenu
-            label={nickname ?? auth.user?.name ?? auth.user?.email ?? t('auth.signInTitle')}
-            items={[
-              ...(auth.admin
-                ? [{ label: t('auth.admin'), onSelect: () => onNavigate({ name: 'admin' }) }]
-                : []),
-              ...(stemsAvailable
-                ? [
-                    {
-                      label: t('stemsLibrary.manage'),
-                      onSelect: () => onNavigate({ name: 'stems' }),
-                    },
-                  ]
-                : []),
-              { label: t('nickname.edit'), onSelect: onEditNickname },
-              { label: t('auth.deleteData'), onSelect: onDeleteCloudData },
-              { label: t('auth.signOut'), onSelect: auth.signOut },
-            ]}
-          />
-        ) : null}
+        <LanguageToggle preferences={preferences} onPreferences={onPreferences} t={t} />
+        <ThemeToggle preferences={preferences} onPreferences={onPreferences} t={t} />
+        <AccountMenu
+          auth={auth}
+          nickname={nickname}
+          stemsAvailable={stemsAvailable}
+          t={t}
+          onNavigate={onNavigate}
+          onEditNickname={onEditNickname}
+          onDeleteCloudData={onDeleteCloudData}
+        />
       </div>
     </header>
   );

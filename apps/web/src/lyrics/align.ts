@@ -193,19 +193,8 @@ function distribute(
   });
 }
 
-/**
- * Distributes the lines over the available time and places each chord change
- * on the line that contains it. If `[mm:ss]` anchors exist, they take precedence
- * over the heuristic; otherwise, detected instrumental passages are excluded.
- */
-export function alignLyrics(
-  text: string,
-  changes: ChordChange[],
-  duration: number,
-  options: AlignOptions = {},
-): LyricLine[] {
-  const rawLines = splitLyricLines(text);
-  const lines: LyricLine[] = rawLines.map((raw, index) => {
+function lyricLinesFromText(text: string): LyricLine[] {
+  return splitLyricLines(text).map((raw, index) => {
     const parsed = parseLyricLine(raw);
     return {
       index,
@@ -217,10 +206,9 @@ export function alignLyrics(
       anchor: parsed.anchor,
     };
   });
+}
 
-  const nonEmpty = lines.filter((line) => line.text.trim().length > 0);
-  if (nonEmpty.length === 0) return [];
-
+function lyricSpan(changes: ChordChange[], duration: number, lines: LyricLine[]): TimeSpan {
   const span = musicalSpan(changes, duration);
   const anchors = lines
     .map((line) => line.anchor)
@@ -229,8 +217,11 @@ export function alignLyrics(
     span.start = Math.min(span.start, ...anchors);
     span.end = Math.max(span.end, ...anchors);
   }
-  const anchored = lines.some((line) => line.anchor !== null);
-  const vocal = (options.vocalRegions ?? [])
+  return span;
+}
+
+function voicedRegions(options: AlignOptions, span: TimeSpan): TimeSpan[] {
+  return (options.vocalRegions ?? [])
     .filter(
       (region) =>
         Number.isFinite(region.start) &&
@@ -243,77 +234,126 @@ export function alignLyrics(
     }))
     .filter((region) => region.end > region.start + EPSILON)
     .sort((a, b) => a.start - b.start);
+}
 
-  if (anchored) {
-    const instrumental = options.instrumental ?? [];
-    let blockStart = span.start;
-    let blockAnchored = false;
-    let blockLines: LyricLine[] = [];
-    const finalize = (end: number) => {
-      if (blockLines.length === 0) return;
-      const start = Math.max(span.start, Math.min(blockStart, span.end));
-      const safeEnd = Math.max(start, Math.min(end, span.end));
-      const ignored = blockAnchored
-        ? instrumental.filter(
-            (item) => item.start < start - EPSILON && item.end > start + EPSILON,
-          )
-        : [];
-      const blockVocal = vocal
-        .filter((item) => item.start < safeEnd - EPSILON && item.end > start + EPSILON)
-        .map((item) => ({
-          start: Math.max(start, item.start),
-          end: Math.min(safeEnd, item.end),
-        }))
-        .filter((item) => item.end > item.start + EPSILON);
-      const usable =
-        blockVocal.length > 0
-          ? blockVocal
-          : subtractSpans(
-              { start, end: safeEnd },
-              instrumental.filter((item) => !ignored.includes(item)),
-            );
-      distribute(blockLines, usable, start);
-    };
+function distributeBlock(
+  blockLines: LyricLine[],
+  blockStart: number,
+  blockAnchored: boolean,
+  end: number,
+  span: TimeSpan,
+  vocal: TimeSpan[],
+  instrumental: InstrumentalSpan[],
+): void {
+  if (blockLines.length === 0) return;
+  const start = Math.max(span.start, Math.min(blockStart, span.end));
+  const safeEnd = Math.max(start, Math.min(end, span.end));
+  const ignored = blockAnchored
+    ? instrumental.filter((item) => item.start < start - EPSILON && item.end > start + EPSILON)
+    : [];
+  const blockVocal = vocal
+    .filter((item) => item.start < safeEnd - EPSILON && item.end > start + EPSILON)
+    .map((item) => ({
+      start: Math.max(start, item.start),
+      end: Math.min(safeEnd, item.end),
+    }))
+    .filter((item) => item.end > item.start + EPSILON);
+  const usable =
+    blockVocal.length > 0
+      ? blockVocal
+      : subtractSpans(
+          { start, end: safeEnd },
+          instrumental.filter((item) => !ignored.includes(item)),
+        );
+  distribute(blockLines, usable, start);
+}
 
-    for (const line of lines) {
-      if (line.anchor !== null) {
-        const anchor = Math.max(span.start, Math.min(line.anchor, span.end));
-        finalize(anchor);
-        blockStart = anchor;
-        blockAnchored = true;
-        blockLines = line.text.trim().length > 0 ? [line] : [];
-      } else if (line.text.trim().length > 0) {
-        blockLines.push(line);
-      }
+function distributeAnchored(
+  lines: LyricLine[],
+  span: TimeSpan,
+  vocal: TimeSpan[],
+  instrumental: InstrumentalSpan[],
+): void {
+  let blockStart = span.start;
+  let blockAnchored = false;
+  let blockLines: LyricLine[] = [];
+  const finalize = (end: number) => {
+    distributeBlock(blockLines, blockStart, blockAnchored, end, span, vocal, instrumental);
+  };
+
+  for (const line of lines) {
+    if (line.anchor !== null) {
+      const anchor = Math.max(span.start, Math.min(line.anchor, span.end));
+      finalize(anchor);
+      blockStart = anchor;
+      blockAnchored = true;
+      blockLines = line.text.trim().length > 0 ? [line] : [];
+    } else if (line.text.trim().length > 0) {
+      blockLines.push(line);
     }
-    finalize(span.end);
-  } else {
-    const usable =
-      vocal.length > 0 ? vocal : subtractSpans(span, options.instrumental ?? []);
-    distribute(nonEmpty, usable, span.start);
   }
+  finalize(span.end);
+}
 
+function overlappingSpan(spans: TimeSpan[], change: ChordChange): TimeSpan | undefined {
+  return spans.find(
+    (span) => change.time < span.end - EPSILON && change.end > span.start + EPSILON,
+  );
+}
+
+function chordPlacement(
+  change: ChordChange,
+  chordSpan: TimeSpan | undefined,
+): { time: number; offset: number } {
+  const time = Math.max(change.time, chordSpan?.start ?? change.time);
+  const offset =
+    chordSpan && chordSpan.end > chordSpan.start
+      ? Math.max(0, Math.min(1, (time - chordSpan.start) / (chordSpan.end - chordSpan.start)))
+      : 0;
+  return { time, offset };
+}
+
+function attachChords(lines: LyricLine[], nonEmpty: LyricLine[], changes: ChordChange[]): void {
   const ordered = [...changes].sort((a, b) => a.time - b.time || a.segmentIndex - b.segmentIndex);
   for (const change of ordered) {
-    const line = nonEmpty.find((candidate) =>
-      candidate.spans.some(
-        (span) => change.time < span.end - EPSILON && change.end > span.start + EPSILON,
-      ),
-    );
+    const line = nonEmpty.find((candidate) => overlappingSpan(candidate.spans, change) !== undefined);
     if (!line) continue;
-    const chordSpan = line.spans.find(
-      (span) => change.time < span.end - EPSILON && change.end > span.start + EPSILON,
-    );
-    const time = Math.max(change.time, chordSpan?.start ?? change.time);
-    const offset =
-      chordSpan && chordSpan.end > chordSpan.start
-        ? Math.max(0, Math.min(1, (time - chordSpan.start) / (chordSpan.end - chordSpan.start)))
-        : 0;
+    const { time, offset } = chordPlacement(change, overlappingSpan(line.spans, change));
     line.chords.push({ ...change, time, offset });
   }
 
   for (const line of lines) {
     if (line.chords.length > 0) line.chords = placeChords(line.chords);
   }
+}
+
+/**
+ * Distributes the lines over the available time and places each chord change
+ * on the line that contains it. If `[mm:ss]` anchors exist, they take precedence
+ * over the heuristic; otherwise, detected instrumental passages are excluded.
+ */
+export function alignLyrics(
+  text: string,
+  changes: ChordChange[],
+  duration: number,
+  options: AlignOptions = {},
+): LyricLine[] {
+  const lines = lyricLinesFromText(text);
+  const nonEmpty = lines.filter((line) => line.text.trim().length > 0);
+  if (nonEmpty.length === 0) return [];
+
+  const span = lyricSpan(changes, duration, lines);
+  const anchored = lines.some((line) => line.anchor !== null);
+  const vocal = voicedRegions(options, span);
+
+  if (anchored) {
+    distributeAnchored(lines, span, vocal, options.instrumental ?? []);
+  } else {
+    const usable =
+      vocal.length > 0 ? vocal : subtractSpans(span, options.instrumental ?? []);
+    distribute(nonEmpty, usable, span.start);
+  }
+
+  attachChords(lines, nonEmpty, changes);
   return lines;
 }
