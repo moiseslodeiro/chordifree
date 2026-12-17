@@ -747,7 +747,6 @@ const en = {
   'progress.help':
     'The audio is downloaded, converted and analyzed with Essentia. It may take a few seconds.',
 
-  'error.title': 'Something went wrong',
   'error.analysisFailed': 'The analysis failed',
   'error.unexpected': 'Unexpected error',
   'error.forbidden': 'You do not have permission to view this page.',
@@ -771,7 +770,7 @@ const en = {
   'apiError.ANALYSIS_FAILED': 'The analysis failed.',
   'apiError.NOT_FOUND': 'The analysis was not found.',
   'apiError.UNSUPPORTED_MEDIA': 'Unsupported content type.',
-  'apiError.UNKNOWN': 'Something went wrong.',
+  'apiError.UNKNOWN': 'The server returned an error Chordifree does not recognize. Retry; if it persists, check the analyzer status.',
 
   'backup.invalidJson': 'The file is not valid JSON.',
   'backup.invalidFormat': 'The file is not a Chordifree backup.',
@@ -1596,7 +1595,6 @@ const es: Record<MessageKey, string> = {
   'progress.help':
     'El audio se descarga, se convierte y se analiza con Essentia. Puede tardar unos segundos.',
 
-  'error.title': 'Algo ha ido mal',
   'error.analysisFailed': 'El análisis falló',
   'error.unexpected': 'Error inesperado',
   'error.forbidden': 'No tienes permiso para ver esta página.',
@@ -1621,7 +1619,7 @@ const es: Record<MessageKey, string> = {
   'apiError.ANALYSIS_FAILED': 'El análisis falló.',
   'apiError.NOT_FOUND': 'No se encontró el análisis.',
   'apiError.UNSUPPORTED_MEDIA': 'Tipo de contenido no admitido.',
-  'apiError.UNKNOWN': 'Algo ha ido mal.',
+  'apiError.UNKNOWN': 'El servidor devolvió un error que Chordifree no reconoce. Reintenta; si persiste, revisa el estado del analizador.',
 
   'backup.invalidJson': 'El archivo no es un JSON válido.',
   'backup.invalidFormat': 'El archivo no es una copia de seguridad de Chordifree.',

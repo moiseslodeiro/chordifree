@@ -156,7 +156,7 @@
   }
 
   .eyebrow {
-    @apply font-mono text-[0.62rem] font-medium uppercase leading-none tracking-[0.14em] text-ink3;
+    @apply font-mono text-[0.7rem] font-medium uppercase leading-none tracking-[0.14em] text-ink3;
   }
 
   .display {
@@ -227,7 +227,7 @@
   }
 
   .badge {
-    @apply inline-flex items-center gap-1.5 border border-line bg-panel-2/70 px-2 py-0.5 font-mono text-[0.62rem] font-medium uppercase leading-5 tracking-[0.08em] text-ink3;
+    @apply inline-flex items-center gap-1.5 border border-line bg-panel-2/70 px-2 py-0.5 font-mono text-[0.66rem] font-medium uppercase leading-5 tracking-[0.08em] text-ink3;
     border-radius: var(--radius-sm);
   }
 
@@ -310,7 +310,7 @@
   }
 
   .tool-label {
-    @apply font-mono text-[0.62rem] font-medium uppercase leading-none tracking-[0.14em] text-ink3;
+    @apply font-mono text-[0.7rem] font-medium uppercase leading-none tracking-[0.14em] text-ink3;
   }
 
   .tool-value {
@@ -318,7 +318,7 @@
   }
 
   .tool-chip {
-    @apply border border-transparent px-2 py-1 text-[0.7rem] font-semibold text-ink2 transition;
+    @apply inline-flex min-h-6 items-center justify-center border border-transparent px-2 py-1 text-[0.7rem] font-semibold text-ink2 transition;
     border-radius: var(--radius-sm);
   }
 
@@ -363,7 +363,7 @@
   }
 
   .tool-chip-active {
-    @apply px-2 py-1 text-[0.7rem] font-semibold text-accent transition;
+    @apply inline-flex min-h-6 items-center justify-center px-2 py-1 text-[0.7rem] font-semibold text-accent transition;
     border-radius: var(--radius-sm);
     background: rgb(var(--color-accent) / 0.1);
   }
@@ -1125,7 +1125,7 @@ body.performance-mode .song-view {
   position: absolute;
   right: 0;
   top: calc(100% + 0.35rem);
-  z-index: 30;
+  z-index: 40;
   min-width: 12rem;
   padding: 0.3rem;
   border: 1px solid rgb(var(--color-line));
