@@ -333,6 +333,9 @@ export default function App() {
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main-content">
+        {t('a11y.skipToContent')}
+      </a>
       <AppHeader
         auth={auth}
         desktop={desktop}
@@ -345,7 +348,7 @@ export default function App() {
         onDeleteCloudData={() => void deleteCloudData()}
       />
 
-      <main className="flex-1 py-7 sm:py-10">
+      <main id="main-content" tabIndex={-1} className="flex-1 py-7 sm:py-10">
         {updateInfo ? (
           <UpdateBanner
             version={updateInfo.version}
