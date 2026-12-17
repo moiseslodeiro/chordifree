@@ -1,3 +1,6 @@
+# Example remote backend for Terraform state. ./bootstrap-state.sh generates
+# backend.tf with your project's bucket automatically; copy this file only when
+# you want to point at an existing bucket by hand.
 terraform {
   backend "gcs" {
     bucket = "your-tfstate-bucket"

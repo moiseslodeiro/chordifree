@@ -109,9 +109,11 @@ describe('LibraryList', () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
-  it('shows an empty state', () => {
-    renderLibrary({ songs: [] });
+  it('shows an empty state with an action to analyze a song', () => {
+    const { onHome } = renderLibrary({ songs: [] });
     expect(screen.getByText('Todavía no hay canciones')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Analizar una canción' }));
+    expect(onHome).toHaveBeenCalledTimes(1);
   });
 
   it('exports the library and delegates file import', () => {

@@ -47,8 +47,11 @@ into a folder that already contains a plugin it did not create. The endpoints
 exist only in local mode; the hosted instance reports `supported: false` and
 cannot install or separate audio.
 
-For the local web build (not the packaged app), point the server at a managed
-folder and the repository scripts:
+In local mode the server uses `~/.local/share/chordifree/stems` as the managed
+folder and the bundled `services/stems-plugin` as the source automatically, so
+`pnpm dev` shows **Stems** in the header and the install card on YouTube songs.
+Set `STEMS_PLUGIN_DIR`, `STEMS_SETUP_DIR` and `STEMS_PLUGIN_SOURCE` to override
+those paths:
 
 ```bash
 STEMS_PLUGIN_DIR=$HOME/.local/share/chordifree/stems \

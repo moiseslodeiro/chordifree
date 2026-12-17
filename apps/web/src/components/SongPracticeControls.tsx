@@ -17,9 +17,12 @@ interface SongPracticeControlsProps {
   loopA: number | null;
   loopB: number | null;
   loopEnabled: boolean;
+  metronome: boolean;
   markMode: 'a' | 'b' | null;
   onMarkModeChange: (mode: 'a' | 'b' | null) => void;
   manualBpm: number;
+  onMetronomeChange: (value: boolean) => void;
+  onShowShortcuts?: () => void;
   onLoopAChange: (value: number | null) => void;
   onLoopBChange: (value: number | null) => void;
   onLoopEnabledChange: (value: boolean) => void;
@@ -47,9 +50,12 @@ export function SongPracticeControls({
   loopA,
   loopB,
   loopEnabled,
+  metronome,
   markMode,
   onMarkModeChange,
   manualBpm,
+  onMetronomeChange,
+  onShowShortcuts,
   onLoopAChange,
   onLoopBChange,
   onLoopEnabledChange,
@@ -86,6 +92,7 @@ export function SongPracticeControls({
           loopA={loopA}
           loopB={loopB}
           loopEnabled={loopEnabled}
+          onShowShortcuts={onShowShortcuts}
         />
       </div>
       <div className="song-controls space-y-2" style={{ marginTop: '0.25rem' }}>
@@ -103,6 +110,8 @@ export function SongPracticeControls({
             loopA={loopA}
             loopB={loopB}
             loopEnabled={loopEnabled}
+            metronome={metronome}
+            onMetronomeChange={onMetronomeChange}
             onLoopAChange={onLoopAChange}
             onLoopBChange={onLoopBChange}
             onLoopEnabledChange={onLoopEnabledChange}

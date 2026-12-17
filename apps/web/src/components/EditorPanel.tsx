@@ -14,6 +14,7 @@ import type { Song } from '../types';
 import { ErrorBanner } from './ErrorBanner';
 import { useT } from '../i18n';
 import { useConfirm } from './ConfirmDialog';
+import { SegmentTimeline } from './SegmentTimeline';
 
 interface ChordFieldProps {
   value: string;
@@ -218,6 +219,14 @@ export function EditorPanel({ song, notation, accidental, onSave, onDiscard }: E
           <ErrorBanner message={message} onDismiss={() => setInputError(null)} />
         </div>
       ) : null}
+
+      <SegmentTimeline
+        segments={editor.segments}
+        duration={song.duration}
+        notation={notation}
+        accidental={accidental}
+        onBoundaryChange={commitBoundary}
+      />
 
       <ol className="mt-4 border-t border-line" aria-label={t('editor.segmentsAria')}>
         {editor.segments.map((segment, index) => {

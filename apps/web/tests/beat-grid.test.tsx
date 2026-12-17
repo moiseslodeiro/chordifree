@@ -217,6 +217,36 @@ describe('ChordGrid in grid view', () => {
     clock.destroy();
   });
 
+  it('does not scroll the active row on mount before playback or seeking', () => {
+    const scrollBy = vi.fn();
+    const originalScroll = window.scrollBy;
+    const originalRect = Element.prototype.getBoundingClientRect;
+    window.scrollBy = scrollBy;
+    Element.prototype.getBoundingClientRect = function rect() {
+      const row = this.getAttribute('data-testid')?.startsWith('beat-row-') ?? false;
+      const top = row ? 700 : 0;
+      return {
+        top,
+        bottom: top + (row ? 40 : 0),
+        height: row ? 40 : 0,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    try {
+      const { clock } = setup({ beats: twentyFourBeats });
+      expect(scrollBy).not.toHaveBeenCalled();
+      clock.destroy();
+    } finally {
+      window.scrollBy = originalScroll;
+      Element.prototype.getBoundingClientRect = originalRect;
+    }
+  });
+
   it('scrolls the active row when crossing the eight-beat boundary', () => {
     const scrollBy = vi.fn();
     const originalScroll = window.scrollBy;

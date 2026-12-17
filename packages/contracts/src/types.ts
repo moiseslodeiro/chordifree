@@ -128,6 +128,8 @@ export interface Setlist {
 export interface CloudLibrarySnapshot {
   songs: Song[];
   setlists: Setlist[];
+  /** Presentation preferences shared across devices, when present. */
+  preferences?: Record<string, unknown>;
   /** Opaque server revision; empty when the user has never saved. */
   revision: string;
   updatedAt?: string;
@@ -136,12 +138,14 @@ export interface CloudLibrarySnapshot {
 export interface CloudLibraryPayload {
   songs: Song[];
   setlists: Setlist[];
+  preferences?: Record<string, unknown>;
   baseRevision: string;
 }
 
 export interface CloudLibraryCurrent {
   songs: Song[];
   setlists: Setlist[];
+  preferences?: Record<string, unknown>;
   revision: string;
 }
 
