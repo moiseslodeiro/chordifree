@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { StemMixerAdapter } from '../src/player/stem-mixer';
+import { stemMixGains, StemMixerAdapter } from '../src/player/stem-mixer';
 
 class FakeAudio {
   static instances: FakeAudio[] = [];
@@ -54,6 +54,38 @@ class FakeAudio {
 afterEach(() => {
   FakeAudio.instances = [];
   vi.unstubAllGlobals();
+});
+
+describe('stemMixGains', () => {
+  it('silences muted stems, solos one stem and keeps the remaining volumes', () => {
+    const gains = { vocals: 0.5, drums: 0.8, bass: 0.7 };
+    expect(stemMixGains(gains, {}, null, ['vocals', 'drums', 'bass'])).toEqual(gains);
+    expect(stemMixGains(gains, { drums: true }, null, ['vocals', 'drums', 'bass'])).toEqual({
+      vocals: 0.5,
+      drums: 0,
+      bass: 0.7,
+    });
+    expect(stemMixGains(gains, {}, 'bass', ['vocals', 'drums', 'bass'])).toEqual({
+      vocals: 0,
+      drums: 0,
+      bass: 0.7,
+    });
+    expect(
+      stemMixGains(gains, { bass: true }, 'bass', ['vocals', 'drums', 'bass']),
+    ).toEqual({
+      vocals: 0,
+      drums: 0,
+      bass: 0,
+    });
+  });
+
+  it('defaults missing gains to full volume and clamps invalid ones', () => {
+    expect(stemMixGains({ vocals: 2, drums: -1 }, {}, null, ['vocals', 'drums', 'other'])).toEqual({
+      vocals: 1,
+      drums: 0,
+      other: 1,
+    });
+  });
 });
 
 describe('StemMixerAdapter', () => {

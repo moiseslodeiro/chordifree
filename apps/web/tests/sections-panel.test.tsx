@@ -39,7 +39,7 @@ describe('SectionsPanel', () => {
     fireEvent.click(screen.getByText('Secciones'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Renombrar sección: Estrofa' }));
-    const input = screen.getByPlaceholderText('Nombre de la sección');
+    const input = screen.getByLabelText('Nombre de la sección');
     fireEvent.change(input, { target: { value: 'Puente' } });
     fireEvent.submit(input.closest('form')!);
 
@@ -64,6 +64,30 @@ describe('SectionsPanel', () => {
       { label: 'verse', start: 16, end: 40 },
       { label: 'chorus', start: 40, end: 64 },
     ]);
+  });
+
+  it('hides the loop control when no loop handler is provided', () => {
+    render(<SectionsPanel sections={sections} currentTime={0} onSeek={vi.fn()} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByText('Secciones'));
+
+    expect(screen.queryByRole('button', { name: 'Repetir Estrofa' })).not.toBeInTheDocument();
+  });
+
+  it('requests a loop for a section', () => {
+    const onLoopSection = vi.fn();
+    render(
+      <SectionsPanel
+        sections={sections}
+        currentTime={0}
+        onSeek={vi.fn()}
+        onChange={vi.fn()}
+        onLoopSection={onLoopSection}
+      />,
+    );
+    fireEvent.click(screen.getByText('Secciones'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Repetir Estrofa' }));
+    expect(onLoopSection).toHaveBeenCalledWith(sections[1]);
   });
 
   it('jumps with the previous and next buttons', () => {

@@ -25,6 +25,22 @@ export default defineConfig({
       '/api': 'http://localhost:3001',
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('react') || id.includes('scheduler')) return 'react';
+            if (id.includes('soundtouch')) return 'audio';
+            return 'vendor';
+          }
+          if (id.includes('packages/chords')) return 'chords';
+          if (id.includes('packages/contracts')) return 'contracts';
+          return undefined;
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     testTimeout: 15_000,
@@ -34,5 +50,15 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      thresholds: {
+        statements: 75,
+        branches: 68,
+        functions: 75,
+        lines: 77,
+      },
+    },
   },
 });

@@ -3,6 +3,7 @@ import type { AppNotice } from '../types';
 import type { Setlist, Song } from '../types';
 import { AddToSetlistDialog } from './AddToSetlistDialog';
 import { NoticeBanner } from './ErrorBanner';
+import { KeyboardShortcutsDialog } from './KeyboardShortcutsDialog';
 import { SongShareDialog, type ShareNotice } from './SongShareDialog';
 
 interface SongOverlaysProps {
@@ -15,12 +16,14 @@ interface SongOverlaysProps {
   onCreateSetlistWithSong: (name: string) => void;
   onCloseSetlist: () => void;
   shareOpen: boolean;
+  shortcutsOpen: boolean;
   getChordPro: () => string;
   shareNotice: ShareNotice | null;
   notice: AppNotice | null;
   onDismissNotice: () => void;
   onShareNotice: (notice: ShareNotice | null) => void;
   onCloseShare: () => void;
+  onCloseShortcuts: () => void;
 }
 
 /** Floating mode button and the modal dialogs that sit above the song view. */
@@ -34,12 +37,14 @@ export function SongOverlays({
   onCreateSetlistWithSong,
   onCloseSetlist,
   shareOpen,
+  shortcutsOpen,
   getChordPro,
   shareNotice,
   notice,
   onDismissNotice,
   onShareNotice,
   onCloseShare,
+  onCloseShortcuts,
 }: SongOverlaysProps) {
   const t = useT();
 
@@ -79,6 +84,8 @@ export function SongOverlays({
           onClose={onCloseShare}
         />
       ) : null}
+
+      {shortcutsOpen ? <KeyboardShortcutsDialog onClose={onCloseShortcuts} /> : null}
     </>
   );
 }

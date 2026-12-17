@@ -2,7 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { CloudLibraryBodySchema } from '@chordifree/contracts';
 import { ApiError, errorBody } from '../errors';
-import type { CloudLibraryStore } from '../services/cloud-library';
+import { CloudLibraryConflict, type CloudLibraryStore } from '../services/cloud-library';
 import { rateLimitKey } from '../rate-limit-key';
 
 export function createCloudLibraryRouter(store: CloudLibraryStore | null): Router {
@@ -41,12 +41,31 @@ export function createCloudLibraryRouter(store: CloudLibraryStore | null): Route
       if (!parsed.success) {
         throw new ApiError('INVALID_REQUEST', 'The cloud library payload is not valid');
       }
-      await store.replace(user.uid, parsed.data);
-      res.json({
-        saved: true,
-        songs: parsed.data.songs.length,
-        setlists: parsed.data.setlists.length,
-      });
+      try {
+        const { revision } = await store.replace(
+          user.uid,
+          {
+            songs: parsed.data.songs,
+            setlists: parsed.data.setlists,
+            ...(parsed.data.preferences !== undefined
+              ? { preferences: parsed.data.preferences }
+              : {}),
+          },
+          parsed.data.baseRevision,
+        );
+        res.json({
+          saved: true,
+          songs: parsed.data.songs.length,
+          setlists: parsed.data.setlists.length,
+          revision,
+        });
+      } catch (error) {
+        if (!(error instanceof CloudLibraryConflict)) throw error;
+        res.status(409).json({
+          ...errorBody('CONFLICT', 'The library changed on another device. Merge and retry.'),
+          current: error.current,
+        });
+      }
     } catch (error) {
       next(error);
     }

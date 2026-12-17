@@ -47,6 +47,30 @@ function isPreferences(value: unknown): value is Partial<Preferences> {
   );
 }
 
+/** Validates the preference fields present in an unknown object, such as a cloud snapshot. */
+export function parsePreferences(value: unknown): Partial<Preferences> {
+  if (!isPreferences(value)) return {};
+  const result: Partial<Preferences> = {};
+  if (value.notation === 'english' || value.notation === 'spanish') result.notation = value.notation;
+  if (
+    value.accidentalPreference === 'auto' ||
+    value.accidentalPreference === 'sharp' ||
+    value.accidentalPreference === 'flat'
+  ) {
+    result.accidentalPreference = value.accidentalPreference;
+  }
+  if (typeof value.transpose === 'number') result.transpose = clampTranspose(value.transpose);
+  if (typeof value.simplifyChords === 'boolean') result.simplifyChords = value.simplifyChords;
+  if (typeof value.reduceChords === 'boolean') result.reduceChords = value.reduceChords;
+  if (typeof value.reduceChordsMax === 'boolean') result.reduceChordsMax = value.reduceChordsMax;
+  if (result.reduceChords === false) result.reduceChordsMax = false;
+  if (value.instrument) result.instrument = value.instrument;
+  if (value.gridView) result.gridView = value.gridView;
+  if (value.theme) result.theme = value.theme;
+  if (value.language) result.language = value.language;
+  return result;
+}
+
 export function loadPreferences(storage: StorageLike): Preferences {
   const stored = readEnvelope(storage, KEYS.preferences, isPreferences);
   if (!stored) return { ...DEFAULT_PREFERENCES };

@@ -108,6 +108,7 @@ classDiagram
     class CloudLibrarySnapshot {
         +songs: Song[]
         +setlists: Setlist[]
+        +revision: string
         +updatedAt?: string
     }
 
@@ -174,16 +175,23 @@ Firestore. Los administradores se calculan desde `ADMIN_EMAILS`; no se guardan c
 Representa la biblioteca completa de un usuario en la nube. La API la lee y la reemplaza
 entera; la SPA la fusiona con la copia local.
 
+`revision` es un token opaco que identifica la versión guardada. Cada escritura exige la
+revisión leída (`baseRevision`): si otra sesión escribió antes, el servidor responde con la
+revisión vigente y el snapshot actual en lugar de aceptar el reemplazo, y la SPA fusiona y
+reintenta. Así dos dispositivos no se pisan aunque escriban a la vez.
+
 ## Reglas de negocio
 
 1. Una canción se identifica para el merge por `sourceKey`, no por `id`.
 2. Gana la canción con `updatedAt` más reciente.
 3. Gana la setlist con `updatedAt` más reciente.
 4. En modo `AUTH_MODE=none` no se accede a Firestore y la biblioteca es local.
-5. En modo `google`, toda petición a `/api` (salvo auth/config) exige ID token y allowlist.
-6. El administrador siempre está permitido, aunque no esté en `chordifree_access`.
-7. Los jobs y el audio temporal no sobreviven a un reinicio del proceso.
-8. El snapshot de nube se reemplaza completo; no hay merge por documento en el servidor.
+5. Una escritura en la nube con `baseRevision` distinta de la guardada se rechaza con `409`
+   y el snapshot actual; el cliente fusiona y reintenta, nunca sobrescribe.
+6. En modo `google`, toda petición a `/api` (salvo auth/config) exige ID token y allowlist.
+7. El administrador siempre está permitido, aunque no esté en `chordifree_access`.
+8. Los jobs y el audio temporal no sobreviven a un reinicio del proceso.
+9. El snapshot de nube se reemplaza completo; no hay merge por documento en el servidor.
 
 ## Estados
 

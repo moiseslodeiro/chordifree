@@ -36,8 +36,13 @@ export function AppHeader({
         className="flex flex-col items-start gap-1.5 text-left"
         onClick={() => onNavigate({ name: 'home' })}
       >
-        <img src="/brand-light.png" alt="chordifree" className="brand-light h-8 w-auto sm:h-9" />
-        <img src="/brand-dark.png" alt="chordifree" className="brand-dark h-8 w-auto sm:h-9" />
+        <img
+          src={preferences.theme === 'light' ? '/brand-light.png' : '/brand-dark.png'}
+          alt="chordifree"
+          width={656}
+          height={108}
+          className="h-8 w-auto sm:h-9"
+        />
         <span className="hidden font-mono text-[0.56rem] uppercase leading-none tracking-[0.16em] text-ink3 sm:block sm:text-[0.62rem]">
           {t('app.tagline')}
         </span>

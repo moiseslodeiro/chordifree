@@ -49,8 +49,9 @@ musician for musicians.
 
 - Source: a YouTube link, a YouTube search result, or a local audio file (MP3, WAV, M4A,
   OGG, FLAC, WebM, MP4; up to 25 MB and 15 minutes).
-- Practice: play, pause, seek, slow down, transpose the audio pitch, repeat a bar, count in,
-  and mark an A–B range to loop; the active beat and chord follow playback.
+- Practice: play, pause, seek, slow down, transpose the audio pitch, repeat a bar, loop a
+  detected section, count in, and mark an A–B range to loop; the active beat and chord follow
+  playback.
 - Presentation: transpose ±11 semitones, capo, English or Spanish notation, sharps or flats,
   guitar/piano/ukelele diagrams, simplify or reduce chords.
 - Library: songs and ordered setlists in local storage, with practice history, JSON
@@ -75,7 +76,8 @@ musician for musicians.
 - Local-first storage by default; shared songs stay unfiled; the analysis cache can be
   inspected and cleared.
 - Online storage is a per-user snapshot in Firestore; the browser merges it with the local
-  copy by song source and `updatedAt`. Cloud data can be deleted from the account menu.
+  copy by song source and `updatedAt`. Writes carry the server revision, so a second device
+  merges and retries instead of overwriting. Cloud data can be deleted from the account menu.
 - YouTube on cloud hosts is best-effort: YouTube often blocks datacenter/Cloud Run IPs. The
   optional residential extractor or the audio-upload path avoids the block.
 - Constraints: the analyzer needs Essentia and ONNX Runtime; the voice/instrumental model

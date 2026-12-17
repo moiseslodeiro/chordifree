@@ -39,9 +39,30 @@ export const CloudSetlistSchema = z
   })
   .passthrough();
 
+export const CloudPreferencesSchema = z
+  .object({
+    notation: z.enum(['english', 'spanish']).optional(),
+    accidentalPreference: z.enum(['auto', 'sharp', 'flat']).optional(),
+    transpose: z.number().int().min(-11).max(11).optional(),
+    simplifyChords: z.boolean().optional(),
+    reduceChords: z.boolean().optional(),
+    reduceChordsMax: z.boolean().optional(),
+    instrument: z.enum(['guitar', 'piano', 'ukelele']).optional(),
+    gridView: z.enum(['beats', 'list', 'bars', 'lyrics']).optional(),
+    theme: z.enum(['light', 'dark']).optional(),
+    language: z.enum(['en', 'es']).optional(),
+  })
+  .passthrough();
+
 export const CloudLibraryBodySchema = z.object({
   songs: z.array(CloudSongSchema).max(2000),
   setlists: z.array(CloudSetlistSchema).max(500),
+  preferences: CloudPreferencesSchema.optional(),
+  /**
+   * Revision the client last read. The server rejects the write with 409 when it
+   * does not match, so two devices cannot silently overwrite each other.
+   */
+  baseRevision: z.string().max(200).default(''),
 });
 
 export type CloudLibraryBody = z.infer<typeof CloudLibraryBodySchema>;

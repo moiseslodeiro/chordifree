@@ -19,7 +19,7 @@ fi
 
 TAG="${TAG:-$(git -C "$ROOT" rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M%S)}"
 
-terraform init -input=false
+./bootstrap-state.sh
 
 # `terraform output` only persists outputs that depend on the targeted resource.
 # Read the variable directly so the first partial apply can still bootstrap the

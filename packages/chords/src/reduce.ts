@@ -203,25 +203,7 @@ function isStructural(
   return true;
 }
 
-/** Duration plus global harmonic weight of the root, to break ties. */
-function importance(segment: ChordSegment, profile: HarmonyProfile): number {
-  if (!segment.chord) return duration(segment);
-  return duration(segment) + rootDuration(segment.chord.root, profile);
-}
-
-/** Chord with the most presence within a window (one bar). */
-function dominantChord(slots: ChordSegment[]): Chord | null {
-  const totals: Array<{ chord: Chord; total: number }> = [];
-  for (const slot of slots) {
-    if (!slot.chord) continue;
-    const found = totals.find((entry) => chordEquals(entry.chord, slot.chord));
-    if (found) found.total += duration(slot);
-    else totals.push({ chord: slot.chord, total: duration(slot) });
-  }
-  // `sort` is stable: on a tie the chord that appears first wins.
-  totals.sort((a, b) => b.total - a.total);
-  return totals[0]?.chord ?? null;
-}
+type BarChordTotal = { chord: Chord; total: number; first: number };
 
 function barIndexAt(time: number, anchor: number, window: number): number {
   const raw = (time - anchor) / window;
@@ -229,141 +211,43 @@ function barIndexAt(time: number, anchor: number, window: number): number {
   return Math.abs(raw - nearest) < 1e-6 ? nearest : Math.floor(raw);
 }
 
-/** Segment and bar boundaries, so every stretch belongs to one chord and one bar. */
-function barBoundaries(segments: ChordSegment[], anchor: number, window: number): number[] {
-  const first = segments[0]!.start;
-  const last = segments[segments.length - 1]!.end;
-  const boundaries = new Set<number>();
-  for (const segment of segments) {
-    boundaries.add(segment.start);
-    boundaries.add(segment.end);
-  }
-  const firstIndex = Math.floor((first - anchor) / window) - 1;
-  const lastIndex = Math.ceil((last - anchor) / window) + 1;
-  for (let index = firstIndex; index <= lastIndex; index += 1) {
-    const time = anchor + index * window;
-    if (time > first - EPSILON && time < last + EPSILON) {
-      boundaries.add(Number(time.toFixed(6)));
-    }
-  }
-  return [...boundaries].sort((a, b) => a - b);
+function chordKey(chord: Chord): string {
+  return `${chord.root}:${chord.quality}:${chord.bass ?? ''}`;
 }
 
-function slotsFromBoundaries(boundaries: number[], segments: ChordSegment[]): ChordSegment[] {
-  const slots: ChordSegment[] = [];
-  let cursor = 0;
-  for (let index = 0; index + 1 < boundaries.length; index += 1) {
-    const start = boundaries[index]!;
-    const end = boundaries[index + 1]!;
-    if (end - start <= EPSILON) continue;
-    while (cursor < segments.length - 1 && segments[cursor]!.end <= start + EPSILON) {
-      cursor += 1;
-    }
-    const source = segments[cursor];
-    const covers =
-      source !== undefined && source.start <= start + EPSILON && source.end >= end - EPSILON;
-    slots.push({ start, end, chord: covers ? source.chord : null });
-  }
-  return slots;
-}
-
-function groupByBar(
-  slots: ChordSegment[],
+/** Dominant chord of each bar, by sounding overlap within the bar. */
+function dominantByBar(
+  segments: ChordSegment[],
   anchor: number,
   window: number,
-): Map<number, ChordSegment[]> {
-  const bars = new Map<number, ChordSegment[]>();
-  for (const slot of slots) {
-    const key = barIndexAt(slot.start, anchor, window);
-    const list = bars.get(key);
-    if (list) list.push(slot);
-    else bars.set(key, [slot]);
-  }
-  return bars;
-}
-
-/** Dominant chord of a bar and the time it really starts. */
-function dominantPlacement(
-  slots: ChordSegment[],
-  windowStart: number,
-  window: number,
-  segments: ChordSegment[],
-): { start: number; chord: Chord; movedEarlier: boolean } | null {
-  const dominant = dominantChord(slots);
-  if (dominant === null) return null;
-
-  const firstDominant = slots.find(
-    (slot) => slot.chord !== null && chordEquals(slot.chord, dominant),
-  );
-  let start = firstDominant?.start ?? windowStart;
-  let movedEarlier = false;
-
-  // A chord can dominate the next bar while starting just before its line.
-  // Keep its real start instead of snapping it to the bar boundary.
-  const source = firstDominant
-    ? segments.find(
-        (segment) =>
-          segment.chord !== null &&
-          chordEquals(segment.chord, dominant) &&
-          segment.start <= firstDominant.start + EPSILON &&
-          segment.end > firstDominant.start + EPSILON,
-      )
-    : undefined;
-  if (
-    source !== undefined &&
-    source.start < start - EPSILON &&
-    source.start > windowStart - window + EPSILON
-  ) {
-    start = source.start;
-    movedEarlier = true;
-  }
-  return { start, chord: dominant, movedEarlier };
-}
-
-function leadingChord(slots: ChordSegment[], before: number): Chord | null {
-  const earlier = slots.filter((slot) => slot.start < before - EPSILON);
-  return earlier[earlier.length - 1]?.chord ?? null;
-}
-
-function collapseWindows(
-  windows: Map<number, ChordSegment[]>,
-  segments: ChordSegment[],
-  window: number,
-): ChordSegment[] {
-  const collapsed: ChordSegment[] = [];
-  const keys = [...windows.keys()].sort((a, b) => a - b);
-
-  for (const key of keys) {
-    const list = windows.get(key)!;
-    const windowStart = list[0]!.start;
-    const windowEnd = list[list.length - 1]!.end;
-    const placement = dominantPlacement(list, windowStart, window, segments);
-
-    if (placement === null) {
-      collapsed.push({ start: windowStart, end: windowEnd, chord: null });
-      continue;
+): Map<number, Chord> {
+  const totals = new Map<number, Map<string, BarChordTotal>>();
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]!;
+    if (!segment.chord) continue;
+    const firstKey = barIndexAt(segment.start, anchor, window);
+    const lastKey = barIndexAt(Math.max(segment.start, segment.end - EPSILON), anchor, window);
+    for (let key = firstKey; key <= lastKey; key += 1) {
+      const barStart = anchor + key * window;
+      const from = Math.max(segment.start, barStart);
+      const to = Math.min(segment.end, barStart + window);
+      if (to - from <= EPSILON) continue;
+      const chords = totals.get(key) ?? new Map<string, BarChordTotal>();
+      const id = chordKey(segment.chord);
+      const existing = chords.get(id);
+      if (existing) existing.total += to - from;
+      else chords.set(id, { chord: segment.chord, total: to - from, first: index });
+      totals.set(key, chords);
     }
-
-    if (placement.movedEarlier) {
-      const previous = collapsed[collapsed.length - 1];
-      if (previous && previous.end > placement.start + EPSILON) {
-        previous.end = Math.max(previous.start, placement.start);
-        if (previous.end - previous.start <= EPSILON) collapsed.pop();
-      }
-    }
-
-    if (placement.start > windowStart + EPSILON) {
-      collapsed.push({
-        start: windowStart,
-        end: placement.start,
-        chord: leadingChord(list, placement.start),
-      });
-    }
-
-    collapsed.push({ start: placement.start, end: windowEnd, chord: placement.chord });
   }
-
-  return collapsed;
+  const dominant = new Map<number, Chord>();
+  for (const [key, chords] of totals) {
+    const best = [...chords.values()].sort(
+      (a, b) => b.total - a.total || a.first - b.first,
+    )[0];
+    if (best) dominant.set(key, best.chord);
+  }
+  return dominant;
 }
 
 /**
@@ -372,6 +256,65 @@ function collapseWindows(
  * the most inside it. Silences are respected and consecutive bars with the
  * same chord are merged at the end.
  */
+function keepDominantSegments(
+  segments: ChordSegment[],
+  dominant: Map<number, Chord>,
+  anchor: number,
+  window: number,
+): Set<number> {
+  const kept = new Set<number>();
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]!;
+    if (segment.chord === null) {
+      kept.add(index);
+      continue;
+    }
+    const firstKey = barIndexAt(segment.start, anchor, window);
+    const lastKey = barIndexAt(Math.max(segment.start, segment.end - EPSILON), anchor, window);
+    for (let key = firstKey; key <= lastKey; key += 1) {
+      const chord = dominant.get(key);
+      if (chord && chordEquals(chord, segment.chord)) {
+        kept.add(index);
+        break;
+      }
+    }
+  }
+  return kept;
+}
+
+function addLeadingSegments(
+  segments: ChordSegment[],
+  dominant: Map<number, Chord>,
+  anchor: number,
+  window: number,
+  kept: Set<number>,
+): void {
+  for (const [key, chord] of dominant) {
+    const barStart = anchor + key * window;
+    const barEnd = barStart + window;
+    const overlapping = segments
+      .map((segment, index) => ({ segment, index }))
+      .filter(
+        ({ segment }) =>
+          segment.end > barStart + EPSILON && segment.start < barEnd - EPSILON,
+      );
+    const firstDominant = overlapping.find(
+      ({ segment }) => segment.chord !== null && chordEquals(segment.chord, chord),
+    );
+    if (!firstDominant) continue;
+    const leading = overlapping
+      .filter(
+        ({ segment, index }) =>
+          index < firstDominant.index &&
+          segment.chord !== null &&
+          !chordEquals(segment.chord, chord) &&
+          segment.start < firstDominant.segment.start - EPSILON,
+      )
+      .pop();
+    if (leading) kept.add(leading.index);
+  }
+}
+
 function collapseToBars(
   segments: ChordSegment[],
   beats: number[],
@@ -383,11 +326,13 @@ function collapseToBars(
   const anchor = times[0] ?? segments[0]!.start;
   const barBeats = Number.isFinite(beatsPerBar) && beatsPerBar > 0 ? Math.floor(beatsPerBar) : 4;
   const window = Math.max(beatDuration(beats) * barBeats, MIN_BAR_SECONDS);
+  const dominant = dominantByBar(segments, anchor, window);
+  const kept = keepDominantSegments(segments, dominant, anchor, window);
+  addLeadingSegments(segments, dominant, anchor, window, kept);
 
-  const boundaries = barBoundaries(segments, anchor, window);
-  const slots = slotsFromBoundaries(boundaries, segments);
-  const windows = groupByBar(slots, anchor, window);
-  return mergeAdjacent(collapseWindows(windows, segments, window));
+  const result: ChordSegment[] = [];
+  for (const index of [...kept].sort((a, b) => a - b)) result.push({ ...segments[index]! });
+  return mergeAdjacent(result);
 }
 
 /**
@@ -415,37 +360,36 @@ function longestChord(segments: ChordSegment[]): ChordSegment | null {
 }
 
 /**
- * Gives a run of passing chords to the more important neighbour, or keeps it
- * when it sits between silences and has no stable harmony to join.
+ * Extends the previous chord over a run of passing chords so the next chord
+ * keeps its original start time. A run between silences is kept as it is.
  */
 function absorbRun(
   reduced: ChordSegment[],
   working: ChordSegment[],
   index: number,
   last: number,
-  profile: HarmonyProfile,
 ): void {
   const previous = reduced[reduced.length - 1];
   const next = working[last + 1];
   const previousChord = previous && previous.chord !== null ? previous : undefined;
   const nextChord = next && next.chord !== null ? next : undefined;
 
-  if (previousChord && nextChord) {
-    if (importance(previousChord, profile) >= importance(nextChord, profile)) {
-      previousChord.end = working[last]!.end;
-    } else {
-      nextChord.start = working[index]!.start;
-    }
+  // Extending the previous chord keeps every remaining chord at its original
+  // start time; moving the next chord earlier would shift it on the timeline.
+  // When both neighbours are the same chord, leave the gap instead of bridging
+  // them: extending would reveal that chord on an earlier beat.
+  if (
+    previousChord &&
+    nextChord &&
+    chordEquals(previousChord.chord!, nextChord.chord!)
+  ) {
     return;
   }
   if (previousChord) {
     previousChord.end = working[last]!.end;
     return;
   }
-  if (nextChord) {
-    nextChord.start = working[index]!.start;
-    return;
-  }
+  if (nextChord) return;
   for (let cursor = index; cursor <= last; cursor += 1) {
     reduced.push({ ...working[cursor]! });
   }
@@ -454,7 +398,6 @@ function absorbRun(
 function absorbPassingRuns(
   working: ChordSegment[],
   structural: boolean[],
-  profile: HarmonyProfile,
 ): ChordSegment[] {
   const reduced: ChordSegment[] = [];
   for (let index = 0; index < working.length; index += 1) {
@@ -471,7 +414,7 @@ function absorbPassingRuns(
       if (candidate.chord === null || structural[last + 1]) break;
       last += 1;
     }
-    absorbRun(reduced, working, index, last, profile);
+    absorbRun(reduced, working, index, last);
     index = last;
   }
   return reduced;
@@ -500,7 +443,7 @@ export function reduceChordSegments(
     return longest ? [{ ...longest }] : working;
   }
 
-  const result = mergeAdjacent(absorbPassingRuns(working, structural, profile));
+  const result = mergeAdjacent(absorbPassingRuns(working, structural));
   if (!result.some((segment) => segment.chord !== null)) {
     const longest = longestChord(simplified);
     return longest ? [longest] : [];

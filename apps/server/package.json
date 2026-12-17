@@ -1,6 +1,6 @@
 {
   "name": "@chordifree/server",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,17 +16,17 @@
     "@google-cloud/firestore": "^9.4.1",
     "@grpc/grpc-js": "1.14.7",
     "@opentelemetry/api": "1.10.0",
-    "@opentelemetry/core": "3.1.1",
-    "@opentelemetry/exporter-trace-otlp-grpc": "0.301.2",
-    "@opentelemetry/instrumentation-express": "^0.73.0",
-    "@opentelemetry/instrumentation-http": "^0.301.2",
-    "@opentelemetry/instrumentation-undici": "^0.35.1",
-    "@opentelemetry/resources": "3.1.1",
-    "@opentelemetry/sdk-node": "^0.301.2",
+    "@opentelemetry/core": "3.1.2",
+    "@opentelemetry/exporter-trace-otlp-grpc": "0.302.0",
+    "@opentelemetry/instrumentation-express": "^0.74.1",
+    "@opentelemetry/instrumentation-http": "^0.302.0",
+    "@opentelemetry/instrumentation-undici": "^0.36.1",
+    "@opentelemetry/resources": "3.1.2",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
-    "express-rate-limit": "^8.7.5",
-    "google-auth-library": "^11.3.4",
+    "express-rate-limit": "^8.7.6",
+    "google-auth-library": "^11.4.0",
     "helmet": "^8.0.0",
     "multer": "^2.5.0",
     "zod": "^4.6.6"
@@ -40,8 +40,8 @@
     "ffmpeg-static": "^5.2.0",
     "ffprobe-static": "^3.1.0",
     "supertest": "^7.3.2",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }

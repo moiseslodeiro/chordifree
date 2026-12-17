@@ -26,7 +26,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm --filter @chordifree/web test
+      - run: pnpm --filter @chordifree/web exec vitest run --coverage
       - run: pnpm build
 
   server:
@@ -43,7 +43,50 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @chordifree/server test
+      - run: pnpm --filter @chordifree/server exec vitest run --coverage
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high --ignore-registry-errors
+
+  deploy-scripts:
+    name: Deploy scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for script in deploy/gcp/deploy.sh deploy/gcp/bootstrap-state.sh deploy/gcp/backup-firestore.sh; do
+            bash -n "$script"
+          done
+      - run: bash deploy/gcp/tests/bootstrap-state.test.sh
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.1
+      - run: terraform fmt -check -recursive deploy/gcp
+      - run: terraform init -backend=false -input=false
+        working-directory: deploy/gcp
+      - run: terraform validate
+        working-directory: deploy/gcp
 
   analyzer:
     name: Analyzer tests
