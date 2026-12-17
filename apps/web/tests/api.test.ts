@@ -233,6 +233,35 @@ describe('pollAnalysis', () => {
     });
   });
 
+  it('retries transient network and server failures while polling', async () => {
+    let calls = 0;
+    const fetchMock = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return response({ error: { code: 'UNAVAILABLE', message: 'busy' } }, 503);
+      if (calls === 2) throw new TypeError('fetch failed');
+      return response({ id: 'job-1', status: 'done', progress: 100, result: doneResult() });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(pollAnalysis('job-1', { intervalMs: 1 })).resolves.toMatchObject({
+      duration: 8,
+    });
+    expect(calls).toBe(3);
+  });
+
+  it('does not retry a non-transient polling failure', async () => {
+    const fetchMock = vi.fn(async () =>
+      response({ error: { code: 'INVALID_REQUEST', message: 'bad' } }, 400),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(pollAnalysis('job-1', { intervalMs: 1 })).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+      status: 400,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('is canceled with AbortSignal', async () => {
     const controller = new AbortController();
     vi.stubGlobal(

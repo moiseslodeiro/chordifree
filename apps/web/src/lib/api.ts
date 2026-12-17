@@ -697,11 +697,37 @@ export interface PollOptions {
   onUpdate?: (view: AnalysisView) => void;
 }
 
+const POLL_RETRIES = 2;
+
+function isTransientPollError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'AbortError') return false;
+  if (error instanceof ApiClientError) {
+    return error.status === 0 || error.status === 429 || error.status >= 500;
+  }
+  return error instanceof TypeError;
+}
+
 export async function pollAnalysis(id: string, options: PollOptions = {}): Promise<AnalysisResult> {
   const interval = options.intervalMs ?? 1000;
+  let transientFailures = 0;
   for (;;) {
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const view = await getAnalysis(id, options.signal);
+    let view: AnalysisView;
+    try {
+      view = await getAnalysis(id, options.signal);
+      transientFailures = 0;
+    } catch (error) {
+      if (
+        options.signal?.aborted ||
+        !isTransientPollError(error) ||
+        transientFailures >= POLL_RETRIES
+      ) {
+        throw error;
+      }
+      transientFailures += 1;
+      await sleep(interval * transientFailures, options.signal);
+      continue;
+    }
     options.onUpdate?.(view);
     if (view.status === 'done' && view.result) return view.result;
     if (view.status === 'error') {
