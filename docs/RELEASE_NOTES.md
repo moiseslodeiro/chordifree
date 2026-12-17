@@ -1,3 +1,66 @@
+# Chordifree 0.7.0
+
+Batch YouTube imports, a tighter home screen, cloud-scale server operations with Firestore
+backups, upgraded build tooling and a clean lint baseline.
+
+## Highlights
+
+- **Batch YouTube queue**: paste several links in Home, analyze them one by one, save each result
+  directly to the library, retry failed items individually, and cancel or resume the queue.
+- **Home polish**: a more compact tool-first layout, a simpler how-it-works list and a localized
+  product tagline in the footer.
+- **Cloud operations**: the API can scale beyond one instance by preparing temporary audio on
+  demand, Terraform can bootstrap a versioned GCS state bucket, and daily Firestore exports with
+  lifecycle retention and a restore runbook are available.
+- **Build and tooling**: upgraded to Vite 8, `@vitejs/plugin-react` 6, concurrently 10, FastAPI
+  0.168 and Uvicorn 0.56, plus minor dependency updates. `setup-terraform` now runs on Node 24.
+- **Code health**: all ESLint complexity warnings were removed by extracting focused helpers and
+  subcomponents, with no behavior changes.
+
+## Upgrade notes
+
+- No data migration is needed: existing songs, setlists, analysis jobs, practice sessions and
+  caches keep working.
+- `server_max_instances` controls Cloud Run API scaling (default 2); set it to 1 to preserve the
+  previous single-instance behavior.
+- Terraform state can be bootstrapped into a versioned GCS bucket with
+  `deploy/gcp/bootstrap-state.sh`; existing local state keeps working.
+- No new runtime dependencies.
+
+## Web
+
+The public build at <https://moiseslodeiro.github.io/chordifree/> remains local-only.
+Online mode is available when the API and Google OAuth are configured.
+
+## Desktop
+
+The installers are built from the tagged commit. They bundle the local analyzer, ffmpeg and the
+ONNX models; the stems plugin is not bundled, see `docs/STEMS_PLUGIN.md`.
+
+### Windows
+
+- Download `chordifree-0.7.0-setup.exe`.
+- Verify `SHA256SUMS.txt` before running it.
+- SmartScreen: **More info → Run anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/WINDOWS_INSTALL.md>
+
+### macOS
+
+- Apple Silicon: `chordifree-0.7.0-arm64.dmg`
+- Verify `SHA256SUMS.txt` before opening it.
+- The app is ad-hoc signed, not notarized. If Gatekeeper blocks it, open **System
+  Settings → Privacy & Security → Open Anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/MACOS_INSTALL.md>
+
+### Linux
+
+- `chordifree-0.7.0-x86_64.AppImage` or `chordifree-0.7.0-amd64.deb`
+- Verify `SHA256SUMS.txt` before installing it.
+- The AppImage may need FUSE (`libfuse2` or `libfuse2t64`); the `.deb` installs with `apt`.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/LINUX_INSTALL.md>
+
+Code signing, notarization and automatic installation of updates are not available yet.
+
 # Chordifree 0.6.0
 
 Practice shortcuts, a stem mixer that remembers its settings and exports a WAV mix, direct

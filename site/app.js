@@ -304,46 +304,44 @@ function translate(key, language = currentLanguage) {
   return englishText.get(key) ?? key;
 }
 
-function applyLanguage(language) {
-  currentLanguage = language === 'es' ? 'es' : 'en';
-  const isSpanish = currentLanguage === 'es';
-
+function applyTextNodes(isSpanish) {
   for (const node of textNodes) {
     const key = node.dataset.i18n;
     node.textContent = isSpanish ? (spanish[key] ?? englishText.get(key)) : englishText.get(key);
   }
+}
 
-  for (const node of ariaNodes) {
-    const key = node.dataset.i18nAria;
-    node.setAttribute('aria-label', isSpanish ? (spanish[key] ?? englishAria.get(key)) : englishAria.get(key));
+function applyAttributeNodes(nodes, dataKey, englishMap, attribute, isSpanish) {
+  for (const node of nodes) {
+    const key = node.dataset[dataKey];
+    const value = isSpanish ? (spanish[key] ?? englishMap.get(key)) : englishMap.get(key);
+    node.setAttribute(attribute, value);
   }
+}
 
-  for (const node of altNodes) {
-    const key = node.dataset.i18nAlt;
-    node.setAttribute('alt', isSpanish ? (spanish[key] ?? englishAlt.get(key)) : englishAlt.get(key));
-  }
-
-  for (const node of titleNodes) {
-    const key = node.dataset.i18nTitle;
-    node.setAttribute('title', isSpanish ? (spanish[key] ?? englishTitle.get(key)) : englishTitle.get(key));
-  }
-
+function applyImageSources(isSpanish) {
   for (const node of imageNodes) {
     const source = isSpanish ? node.dataset.srcEs : node.dataset.srcEn;
     if (source && node.getAttribute('src') !== source) node.setAttribute('src', source);
   }
+}
 
-  const labels = meta[currentLanguage];
+function applyDocumentMeta(language) {
+  const labels = meta[language];
   document.title = labels.title;
   descriptionTag?.setAttribute('content', labels.description);
-  document.documentElement.lang = currentLanguage;
+  document.documentElement.lang = language;
+}
 
+function applyLanguageButtons(language) {
   for (const button of langButtons) {
-    const active = button.dataset.lang === currentLanguage;
+    const active = button.dataset.lang === language;
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', String(active));
   }
+}
 
+function updateTranslatedChrome() {
   if (copyButton && !copyTimer) {
     copyButton.textContent = translate('run.copy');
   }
@@ -351,12 +349,29 @@ function applyLanguage(language) {
   if (menuOpen) {
     document.getElementById('menu-btn')?.setAttribute('aria-label', translate('nav.closeMenu'));
   }
+}
 
+function persistLanguage(language) {
   try {
-    localStorage.setItem(STORAGE_KEY, currentLanguage);
+    localStorage.setItem(STORAGE_KEY, language);
   } catch {
     // Storage can be unavailable in private contexts.
   }
+}
+
+function applyLanguage(language) {
+  currentLanguage = language === 'es' ? 'es' : 'en';
+  const isSpanish = currentLanguage === 'es';
+
+  applyTextNodes(isSpanish);
+  applyAttributeNodes(ariaNodes, 'i18nAria', englishAria, 'aria-label', isSpanish);
+  applyAttributeNodes(altNodes, 'i18nAlt', englishAlt, 'alt', isSpanish);
+  applyAttributeNodes(titleNodes, 'i18nTitle', englishTitle, 'title', isSpanish);
+  applyImageSources(isSpanish);
+  applyDocumentMeta(currentLanguage);
+  applyLanguageButtons(currentLanguage);
+  updateTranslatedChrome();
+  persistLanguage(currentLanguage);
 }
 
 function savedLanguage() {

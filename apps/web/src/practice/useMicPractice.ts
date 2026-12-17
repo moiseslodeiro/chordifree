@@ -39,6 +39,36 @@ function errorStatus(error: unknown): MicStatus {
   return 'error';
 }
 
+function signalRms(waveform: Float32Array): number {
+  let energy = 0;
+  for (const sample of waveform) energy += sample * sample;
+  return Math.sqrt(energy / waveform.length);
+}
+
+function nextStable(previous: StableCandidate | null, candidate: DetectedChord): StableCandidate {
+  if (previous && chordMatches(previous.chord, candidate.chord)) {
+    previous.count += 1;
+    return previous;
+  }
+  return { chord: candidate.chord, count: 1 };
+}
+
+function sameChord(previous: Chord, next: Chord): boolean {
+  return previous.root === next.root && previous.quality === next.quality;
+}
+
+function recordHit(
+  index: number,
+  expected: Chord | null,
+  chord: Chord,
+  current: ReadonlySet<number>,
+): Set<number> | null {
+  if (!expected || current.has(index) || !chordMatches(expected, chord)) return null;
+  const next = new Set(current);
+  next.add(index);
+  return next;
+}
+
 /**
  * Listens to the microphone and marks the current chord segment as hit once
  * the detected chord matches it. Audio never leaves the browser.
@@ -100,6 +130,12 @@ export function useMicPractice({
       context = null;
     };
 
+    const clearIfSilent = () => {
+      if (performance.now() - lastCandidateRef.current > SILENCE_TIMEOUT_MS) {
+        setDetected(null);
+      }
+    };
+
     const analyse = () => {
       if (!analyser || !context) return;
 
@@ -108,14 +144,9 @@ export function useMicPractice({
 
       const waveform = new Float32Array(analyser.fftSize);
       analyser.getFloatTimeDomainData(waveform);
-      let energy = 0;
-      for (const sample of waveform) energy += sample * sample;
-      const rms = Math.sqrt(energy / waveform.length);
-      if (rms < MIN_RMS) {
+      if (signalRms(waveform) < MIN_RMS) {
         stable = null;
-        if (performance.now() - lastCandidateRef.current > SILENCE_TIMEOUT_MS) {
-          setDetected(null);
-        }
+        clearIfSilent();
         return;
       }
 
@@ -124,33 +155,23 @@ export function useMicPractice({
 
       if (!candidate) {
         stable = null;
-        if (performance.now() - lastCandidateRef.current > SILENCE_TIMEOUT_MS) {
-          setDetected(null);
-        }
+        clearIfSilent();
         return;
       }
 
-      if (stable && chordMatches(stable.chord, candidate.chord)) {
-        stable.count += 1;
-      } else {
-        stable = { chord: candidate.chord, count: 1 };
-      }
-
+      stable = nextStable(stable, candidate);
       if (stable.count < STABLE_FRAMES) return;
 
       const stableChord = stable.chord;
       lastCandidateRef.current = performance.now();
       setDetected((previous) =>
-        previous && previous.root === stableChord.root && previous.quality === stableChord.quality
-          ? previous
-          : stableChord,
+        previous && sameChord(previous, stableChord) ? previous : stableChord,
       );
 
       const index = indexRef.current;
       const expected = segmentsRef.current[index]?.chord ?? null;
-      if (expected && !hitsRef.current.has(index) && chordMatches(expected, stableChord)) {
-        const next = new Set(hitsRef.current);
-        next.add(index);
+      const next = recordHit(index, expected, stableChord, hitsRef.current);
+      if (next) {
         hitsRef.current = next;
         setHits(next);
       }

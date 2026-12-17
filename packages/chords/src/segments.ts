@@ -143,13 +143,7 @@ export function normalizeSegments(
   return final;
 }
 
-/**
- * Index of the active segment at `time`, or -1 if the time falls outside the timeline.
- */
-export function findActiveSegmentIndex(segments: ChordSegment[], time: number): number {
-  if (segments.length === 0 || !Number.isFinite(time)) return -1;
-  if (time < (segments[0]?.start ?? 0)) return -1;
-
+function lastSegmentStartingAtOrBefore(segments: ChordSegment[], time: number): number {
   let low = 0;
   let high = segments.length - 1;
   let candidate = -1;
@@ -164,6 +158,17 @@ export function findActiveSegmentIndex(segments: ChordSegment[], time: number): 
       high = mid - 1;
     }
   }
+  return candidate;
+}
+
+/**
+ * Index of the active segment at `time`, or -1 if the time falls outside the timeline.
+ */
+export function findActiveSegmentIndex(segments: ChordSegment[], time: number): number {
+  if (segments.length === 0 || !Number.isFinite(time)) return -1;
+  if (time < (segments[0]?.start ?? 0)) return -1;
+
+  const candidate = lastSegmentStartingAtOrBefore(segments, time);
 
   const segment = segments[candidate];
   if (!segment) return -1;

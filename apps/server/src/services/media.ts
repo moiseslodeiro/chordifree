@@ -88,6 +88,25 @@ function extractorFetchError(error: unknown): ApiError {
   );
 }
 
+function extractorStatusFailure(status: number): ApiError | null {
+  if (status === 429) {
+    return new ApiError(
+      'EXTRACTOR_BUSY',
+      'The local YouTube extractor is busy. Try again in a moment.',
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new ApiError(
+      'EXTRACTOR_UNAVAILABLE',
+      'The local YouTube extractor rejected the server token.',
+    );
+  }
+  if (status === 504) {
+    return new ApiError('EXTRACTOR_UNAVAILABLE', 'The local YouTube extractor timed out.');
+  }
+  return null;
+}
+
 async function extractorFailure(response: Response): Promise<ApiError> {
   let code = '';
   let message = '';
@@ -104,25 +123,43 @@ async function extractorFailure(response: Response): Promise<ApiError> {
       message || 'YouTube is blocking the extractor. Upload the audio file instead.',
     );
   }
-  if (response.status === 429) {
-    return new ApiError(
-      'EXTRACTOR_BUSY',
-      'The local YouTube extractor is busy. Try again in a moment.',
-    );
-  }
-  if (response.status === 401 || response.status === 403) {
-    return new ApiError(
-      'EXTRACTOR_UNAVAILABLE',
-      'The local YouTube extractor rejected the server token.',
-    );
-  }
-  if (response.status === 504) {
-    return new ApiError('EXTRACTOR_UNAVAILABLE', 'The local YouTube extractor timed out.');
-  }
+  const statusFailure = extractorStatusFailure(response.status);
+  if (statusFailure) return statusFailure;
   return new ApiError(
     'EXTRACTOR_UNAVAILABLE',
     message || 'The local YouTube extractor is unavailable.',
   );
+}
+
+interface SearchEntry {
+  id?: string;
+  title?: string;
+  uploader?: string | null;
+  channel?: string | null;
+  duration?: number | null;
+  live_status?: string | null;
+}
+
+function searchResultFromEntry(entry: SearchEntry): YoutubeSearchResult | null {
+  if (typeof entry.id !== 'string' || !isVideoId(entry.id)) return null;
+  if (typeof entry.title !== 'string' || !entry.title.trim()) return null;
+  if (entry.live_status === 'is_live' || entry.live_status === 'is_upcoming') return null;
+  const result: YoutubeSearchResult = {
+    videoId: entry.id,
+    title: entry.title,
+    thumbnail: `https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg`,
+  };
+  const uploader = entry.uploader ?? entry.channel;
+  if (uploader) result.uploader = uploader;
+  if (typeof entry.duration === 'number' && Number.isFinite(entry.duration) && entry.duration > 0) {
+    result.duration = entry.duration;
+  }
+  return result;
+}
+
+function parseSearchEntries(stdout: string): SearchEntry[] {
+  const parsed = JSON.parse(stdout) as { entries?: SearchEntry[] };
+  return Array.isArray(parsed.entries) ? parsed.entries : [];
 }
 
 export function createMediaTools(
@@ -178,39 +215,9 @@ export function createMediaTools(
           ],
           { timeout: limits.search },
         );
-        const parsed = JSON.parse(stdout) as {
-          entries?: Array<{
-            id?: string;
-            title?: string;
-            uploader?: string | null;
-            channel?: string | null;
-            duration?: number | null;
-            live_status?: string | null;
-          }>;
-        };
-        const entries = Array.isArray(parsed.entries) ? parsed.entries : [];
-        const results: YoutubeSearchResult[] = [];
-        for (const entry of entries) {
-          if (typeof entry.id !== 'string' || !isVideoId(entry.id)) continue;
-          if (typeof entry.title !== 'string' || !entry.title.trim()) continue;
-          if (entry.live_status === 'is_live' || entry.live_status === 'is_upcoming') continue;
-          const result: YoutubeSearchResult = {
-            videoId: entry.id,
-            title: entry.title,
-            thumbnail: `https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg`,
-          };
-          const uploader = entry.uploader ?? entry.channel;
-          if (uploader) result.uploader = uploader;
-          if (
-            typeof entry.duration === 'number' &&
-            Number.isFinite(entry.duration) &&
-            entry.duration > 0
-          ) {
-            result.duration = entry.duration;
-          }
-          results.push(result);
-        }
-        return results;
+        return parseSearchEntries(stdout)
+          .map(searchResultFromEntry)
+          .filter((result): result is YoutubeSearchResult => result !== null);
       } catch (error) {
         if (error instanceof ApiError) throw error;
         if (isYoutubeBlocked(error)) {

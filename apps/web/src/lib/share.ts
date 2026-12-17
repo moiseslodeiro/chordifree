@@ -117,13 +117,17 @@ async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   );
 }
 
+function withinLimit(value: number | undefined, limit: number): boolean {
+  return (value ?? 0) <= limit;
+}
+
 function isReasonableSong(song: Song): boolean {
   return (
-    (song.lyrics?.length ?? 0) <= MAX_LYRICS &&
+    withinLimit(song.lyrics?.length, MAX_LYRICS) &&
     song.segments.length <= MAX_SEGMENTS &&
     song.detectedSegments.length <= MAX_SEGMENTS &&
-    (song.beats?.length ?? 0) <= MAX_BEATS &&
-    (song.vocalRegions?.length ?? 0) <= MAX_VOCAL_REGIONS &&
+    withinLimit(song.beats?.length, MAX_BEATS) &&
+    withinLimit(song.vocalRegions?.length, MAX_VOCAL_REGIONS) &&
     song.title.length + (song.artist?.length ?? 0) <= MAX_TEXT
   );
 }
@@ -139,8 +143,7 @@ export async function encodeSongForShare(song: Song): Promise<string> {
   return `${RAW}.${toBase64Url(bytes)}`;
 }
 
-/** Reads a token produced by encodeSongForShare and returns a fresh song. */
-export async function decodeSongFromToken(token: string): Promise<Song> {
+function parseShareToken(token: string): { mode: string; encoded: string } {
   const separator = token.indexOf('.');
   if (separator <= 0) throw new ShareError('Malformed share token');
 
@@ -148,17 +151,22 @@ export async function decodeSongFromToken(token: string): Promise<Song> {
   const encoded = token.slice(separator + 1);
   if (mode !== GZIP && mode !== RAW) throw new ShareError('Unknown share format');
   if (encoded.length > MAX_SHARE_TOKEN) throw new ShareError('Shared song is too large');
+  return { mode, encoded };
+}
 
-  let bytes = fromBase64Url(encoded);
+async function tokenBytes(mode: string, encoded: string): Promise<Uint8Array> {
+  const bytes = fromBase64Url(encoded);
   if (mode === GZIP) {
     if (typeof DecompressionStream === 'undefined') {
       throw new ShareError('This browser cannot open shared links');
     }
-    bytes = await gunzip(bytes);
-  } else if (bytes.length > MAX_SHARE_BYTES) {
-    throw new ShareError('Shared song is too large');
+    return gunzip(bytes);
   }
+  if (bytes.length > MAX_SHARE_BYTES) throw new ShareError('Shared song is too large');
+  return bytes;
+}
 
+function parseSharePayload(bytes: Uint8Array): SharePayload['song'] {
   let data: unknown;
   try {
     data = JSON.parse(new TextDecoder().decode(bytes));
@@ -171,12 +179,19 @@ export async function decodeSongFromToken(token: string): Promise<Song> {
   if (payload.format !== FORMAT || payload.version !== VERSION || !payload.song) {
     throw new ShareError('Unsupported share format');
   }
+  return payload.song;
+}
+
+/** Reads a token produced by encodeSongForShare and returns a fresh song. */
+export async function decodeSongFromToken(token: string): Promise<Song> {
+  const { mode, encoded } = parseShareToken(token);
+  const song = parseSharePayload(await tokenBytes(mode, encoded));
 
   const now = new Date().toISOString();
   const candidate = {
-    ...payload.song,
+    ...song,
     id: crypto.randomUUID(),
-    detectedSegments: payload.song.segments,
+    detectedSegments: song.segments,
     createdAt: now,
     updatedAt: now,
   };

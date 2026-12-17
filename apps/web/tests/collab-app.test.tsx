@@ -65,37 +65,53 @@ function renderApp() {
   );
 }
 
+function authResponse(url: string): Response | null {
+  if (url === '/api/auth/config') return response({ mode: 'google', clientId: 'client-id' });
+  if (url === '/api/config') {
+    return response({ features: { cloudLibrary: true, youtube: 'direct' } });
+  }
+  if (url === '/api/auth/me') {
+    return response({
+      user: { uid: 'u1', email: 'moi@example.com', name: 'Moi' },
+      allowed: true,
+      admin: false,
+    });
+  }
+  return null;
+}
+
+function profileResponse(
+  url: string,
+  init: RequestInit | undefined,
+  profile: { nickname: string; custom: boolean },
+): Response | null {
+  if (url !== '/api/profile') return null;
+  if (init?.method === 'PUT') {
+    return response({ nickname: 'Fulanito', custom: true });
+  }
+  return response(profile);
+}
+
+function appResponse(url: string): Response | null {
+  if (url === '/api/health') {
+    return response({ status: 'ok', analyzer: 'ok', analyzerVersion: 'essentia-1.6' });
+  }
+  if (url === '/api/youtube/audio-cache' || url.startsWith('/api/youtube/audio-cache?')) {
+    return response({ entries: 0, bytes: 0, ttlMinutes: 60 });
+  }
+  if (url === '/api/cloud/library') return response({ songs: [], setlists: [] });
+  if (url === `/api/collab/${shareId}`) return response(share);
+  if (url === `/api/collab/${shareId}/revisions/rev-2`) {
+    return response({ ...share.revisions[0], song: { ...song, collabId: shareId } });
+  }
+  return null;
+}
+
 function stubApi(profile = { nickname: 'Moi', custom: true }) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === '/api/auth/config') return response({ mode: 'google', clientId: 'client-id' });
-    if (url === '/api/config') {
-      return response({ features: { cloudLibrary: true, youtube: 'direct' } });
-    }
-    if (url === '/api/auth/me') {
-      return response({
-        user: { uid: 'u1', email: 'moi@example.com', name: 'Moi' },
-        allowed: true,
-        admin: false,
-      });
-    }
-    if (url === '/api/profile') {
-      if (init?.method === 'PUT') {
-        return response({ nickname: 'Fulanito', custom: true });
-      }
-      return response(profile);
-    }
-    if (url === '/api/health') {
-      return response({ status: 'ok', analyzer: 'ok', analyzerVersion: 'essentia-1.6' });
-    }
-    if (url === '/api/youtube/audio-cache' || url.startsWith('/api/youtube/audio-cache?')) {
-      return response({ entries: 0, bytes: 0, ttlMinutes: 60 });
-    }
-    if (url === '/api/cloud/library') return response({ songs: [], setlists: [] });
-    if (url === `/api/collab/${shareId}`) return response(share);
-    if (url === `/api/collab/${shareId}/revisions/rev-2`) {
-      return response({ ...share.revisions[0], song: { ...song, collabId: shareId } });
-    }
-    return response({});
+    const known =
+      authResponse(url) ?? profileResponse(url, init, profile) ?? appResponse(url);
+    return known ?? response({});
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;

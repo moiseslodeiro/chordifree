@@ -42,6 +42,31 @@ const TUNING_TOLERANCE_CENTS = 35;
  * the exact note centre, which keeps the detector usable with slightly
  * out-of-tune instruments.
  */
+function addSpectrumBin(
+  chroma: Float32Array,
+  bin: number,
+  magnitudes: Float32Array,
+  sampleRate: number,
+  fftSize: number,
+  minFreq: number,
+  maxFreq: number,
+): void {
+  const frequency = (bin * sampleRate) / fftSize;
+  if (frequency < minFreq || frequency > maxFreq) return;
+  const db = magnitudes[bin];
+  if (db === undefined || !Number.isFinite(db) || db < MIN_DB) return;
+
+  const magnitude = 10 ** (db / 20);
+  const midi = 69 + 12 * Math.log2(frequency / 440);
+  const nearest = Math.round(midi);
+  const cents = (midi - nearest) * 100;
+  const weight = Math.exp(-0.5 * (cents / TUNING_TOLERANCE_CENTS) ** 2);
+  if (weight < 0.05) return;
+
+  const pitchClass = mod12(nearest);
+  chroma[pitchClass] = (chroma[pitchClass] ?? 0) + magnitude * weight;
+}
+
 export function chromaFromSpectrum(
   magnitudes: Float32Array,
   sampleRate: number,
@@ -51,20 +76,7 @@ export function chromaFromSpectrum(
 ): Float32Array {
   const chroma = new Float32Array(12);
   for (let bin = 1; bin < magnitudes.length; bin += 1) {
-    const frequency = (bin * sampleRate) / fftSize;
-    if (frequency < minFreq || frequency > maxFreq) continue;
-    const db = magnitudes[bin];
-    if (db === undefined || !Number.isFinite(db) || db < MIN_DB) continue;
-
-    const magnitude = 10 ** (db / 20);
-    const midi = 69 + 12 * Math.log2(frequency / 440);
-    const nearest = Math.round(midi);
-    const cents = (midi - nearest) * 100;
-    const weight = Math.exp(-0.5 * (cents / TUNING_TOLERANCE_CENTS) ** 2);
-    if (weight < 0.05) continue;
-
-    const pitchClass = mod12(nearest);
-    chroma[pitchClass] = (chroma[pitchClass] ?? 0) + magnitude * weight;
+    addSpectrumBin(chroma, bin, magnitudes, sampleRate, fftSize, minFreq, maxFreq);
   }
 
   const max = Math.max(...chroma);
@@ -117,20 +129,7 @@ function scoreTemplate(chroma: Float32Array, template: Float32Array): number {
   return 0.75 * dot + 0.25 * coverage;
 }
 
-/**
- * Picks the most likely chord from a chroma vector.
- *
- * The score combines cosine similarity with the chord template and how much
- * of the captured energy belongs to chord tones. A minimum margin avoids
- * swapping between ambiguous relative chords frame by frame.
- */
-export function detectChordFromChroma(
-  chroma: ArrayLike<number>,
-  options: DetectChordOptions = {},
-): DetectedChord | null {
-  const minScore = options.minScore ?? DEFAULT_MIN_SCORE;
-  const minMargin = options.minMargin ?? DEFAULT_MIN_MARGIN;
-
+function chromaValues(chroma: ArrayLike<number>): { values: Float32Array; total: number } {
   const values = new Float32Array(12);
   let total = 0;
   for (let index = 0; index < 12; index += 1) {
@@ -138,8 +137,10 @@ export function detectChordFromChroma(
     values[index] = value;
     total += value;
   }
-  if (total <= 0) return null;
+  return { values, total };
+}
 
+function bestCandidate(values: Float32Array): { best: DetectedChord | null; secondScore: number } {
   let best: DetectedChord | null = null;
   let secondScore = 0;
 
@@ -154,7 +155,27 @@ export function detectChordFromChroma(
       }
     }
   }
+  return { best, secondScore };
+}
 
+/**
+ * Picks the most likely chord from a chroma vector.
+ *
+ * The score combines cosine similarity with the chord template and how much
+ * of the captured energy belongs to chord tones. A minimum margin avoids
+ * swapping between ambiguous relative chords frame by frame.
+ */
+export function detectChordFromChroma(
+  chroma: ArrayLike<number>,
+  options: DetectChordOptions = {},
+): DetectedChord | null {
+  const minScore = options.minScore ?? DEFAULT_MIN_SCORE;
+  const minMargin = options.minMargin ?? DEFAULT_MIN_MARGIN;
+
+  const { values, total } = chromaValues(chroma);
+  if (total <= 0) return null;
+
+  const { best, secondScore } = bestCandidate(values);
   if (!best || best.score < minScore) return null;
   if (best.score - secondScore < minMargin) return null;
   return best;

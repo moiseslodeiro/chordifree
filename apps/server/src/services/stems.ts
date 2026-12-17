@@ -180,37 +180,67 @@ export class RemoteStemEngine implements StemEngine {
   ): Promise<StemSeparationResult> {
     if (signal?.aborted) throw new ApiError('STEMS_CANCELLED', 'Separation cancelled');
     await mkdir(outputDir, { recursive: true });
+    const response = await this.submit(inputPath);
+    if (!response.ok) {
+      throw new ApiError('STEMS_FAILED', `The stems service answered HTTP ${response.status}`);
+    }
+    const submitted = await readRemoteJob(response);
+    const job = await this.waitForJob(submitted, signal);
+    if (job.status === 'error') {
+      throw new ApiError('STEMS_FAILED', job.error?.message ?? 'The stems service failed');
+    }
+    const stems = await this.downloadStems(job, outputDir);
+    if (stems.size === 0) {
+      throw new ApiError('STEMS_FAILED', 'The stems service returned no stems');
+    }
+    return { stems, notes: new Map() };
+  }
+
+  private async submit(inputPath: string): Promise<Response> {
     const file = await readFile(inputPath);
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(file)]), basename(inputPath));
-    const response = await fetch(this.endpoint('/separate'), {
+    return fetch(this.endpoint('/separate'), {
       method: 'POST',
       headers: this.headers(),
       body: form,
       signal: AbortSignal.timeout(this.timeoutMs),
     });
-    if (!response.ok) {
-      throw new ApiError('STEMS_FAILED', `The stems service answered HTTP ${response.status}`);
+  }
+
+  private assertActive(signal: AbortSignal | undefined, startedAt: number): void {
+    if (signal?.aborted) throw new ApiError('STEMS_CANCELLED', 'Separation cancelled');
+    if (Date.now() - startedAt > this.timeoutMs) {
+      throw new ApiError('STEMS_TIMEOUT', 'The stems service took too long');
     }
-    let job = await readRemoteJob(response);
+  }
+
+  private async pollJob(jobId: string): Promise<RemoteJob> {
+    const poll = await fetch(this.endpoint(`/jobs/${encodeURIComponent(jobId)}`), {
+      headers: this.headers(),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!poll.ok) {
+      throw new ApiError('STEMS_FAILED', `The stems service answered HTTP ${poll.status}`);
+    }
+    return readRemoteJob(poll);
+  }
+
+  private async waitForJob(job: RemoteJob, signal?: AbortSignal): Promise<RemoteJob> {
     const startedAt = Date.now();
-    while (job.status === 'queued' || job.status === 'processing') {
-      if (signal?.aborted) throw new ApiError('STEMS_CANCELLED', 'Separation cancelled');
-      if (Date.now() - startedAt > this.timeoutMs) {
-        throw new ApiError('STEMS_TIMEOUT', 'The stems service took too long');
-      }
+    let current = job;
+    while (current.status === 'queued' || current.status === 'processing') {
+      this.assertActive(signal, startedAt);
       await new Promise((resolve) => setTimeout(resolve, 3000));
-      const poll = await fetch(this.endpoint(`/jobs/${encodeURIComponent(job.id)}`), {
-        headers: this.headers(),
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!poll.ok)
-        throw new ApiError('STEMS_FAILED', `The stems service answered HTTP ${poll.status}`);
-      job = await readRemoteJob(poll);
+      current = await this.pollJob(current.id);
     }
-    if (job.status === 'error') {
-      throw new ApiError('STEMS_FAILED', job.error?.message ?? 'The stems service failed');
-    }
+    return current;
+  }
+
+  private async downloadStems(
+    job: RemoteJob,
+    outputDir: string,
+  ): Promise<Map<string, string>> {
     const stems = new Map<string, string>();
     for (const stem of job.stems ?? []) {
       const audio = await fetch(
@@ -224,10 +254,7 @@ export class RemoteStemEngine implements StemEngine {
       await writeFile(path, new Uint8Array(await audio.arrayBuffer()));
       stems.set(stem, path);
     }
-    if (stems.size === 0) {
-      throw new ApiError('STEMS_FAILED', 'The stems service returned no stems');
-    }
-    return { stems, notes: new Map() };
+    return stems;
   }
 
   private endpoint(path: string): string {
@@ -276,14 +303,29 @@ export class PluginStemEngine implements StemEngine {
     const absoluteInput = resolve(inputPath);
     const absoluteOutput = resolve(outputDir);
     const manifest = await this.manifest();
+    this.validateManifest(manifest);
+    await mkdir(absoluteOutput, { recursive: true });
+    await this.runPlugin(manifest, absoluteInput, absoluteOutput, signal);
+    const stems = await this.collectStems(manifest, absoluteOutput);
+    const notes = await this.readNotes(manifest, absoluteOutput);
+    return { stems, notes };
+  }
+
+  private validateManifest(manifest: StemManifest): void {
     if (!manifest.args.some((arg) => arg.includes('{input}'))) {
       throw new ApiError('STEMS_FAILED', 'The plugin manifest does not use {input}');
     }
     if (!manifest.args.some((arg) => arg.includes('{output}'))) {
       throw new ApiError('STEMS_FAILED', 'The plugin manifest does not use {output}');
     }
-    await mkdir(absoluteOutput, { recursive: true });
+  }
 
+  private async runPlugin(
+    manifest: StemManifest,
+    absoluteInput: string,
+    absoluteOutput: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const stderr: string[] = [];
     const timeoutMs = (manifest.timeoutSeconds ?? 900) * 1000;
     await new Promise<void>((resolve, reject) => {
@@ -313,46 +355,47 @@ export class PluginStemEngine implements StemEngine {
         child.kill('SIGKILL');
       };
       let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        signal?.removeEventListener('abort', onAbort);
-        killTree();
-        reject(new ApiError('STEMS_TIMEOUT', 'The stems plugin took too long'));
-      }, timeoutMs);
-      const onAbort = () => {
-        if (settled) return;
+      const settle = (error?: ApiError) => {
+        if (settled) return false;
         settled = true;
         clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        if (error) reject(error);
+        else resolve();
+        return true;
+      };
+      const timer = setTimeout(() => {
+        if (!settle(new ApiError('STEMS_TIMEOUT', 'The stems plugin took too long'))) return;
         killTree();
-        reject(new ApiError('STEMS_CANCELLED', 'Separation cancelled'));
+      }, timeoutMs);
+      const onAbort = () => {
+        if (!settle(new ApiError('STEMS_CANCELLED', 'Separation cancelled'))) return;
+        killTree();
       };
       signal?.addEventListener('abort', onAbort, { once: true });
       child.stderr?.on('data', (chunk: Buffer) => {
         if (stderr.length < 40) stderr.push(chunk.toString());
       });
       child.on('error', (error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        reject(new ApiError('STEMS_FAILED', error.message));
+        settle(new ApiError('STEMS_FAILED', error.message));
       });
       child.on('close', (code) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        if (code === 0) resolve();
-        else {
-          const detail = stderr.join('').trim().slice(-400);
-          reject(
-            new ApiError('STEMS_FAILED', detail || `The stems plugin exited with code ${code}`),
-          );
+        if (code === 0) {
+          settle();
+          return;
         }
+        const detail = stderr.join('').trim().slice(-400);
+        settle(
+          new ApiError('STEMS_FAILED', detail || `The stems plugin exited with code ${code}`),
+        );
       });
     });
+  }
 
+  private async collectStems(
+    manifest: StemManifest,
+    absoluteOutput: string,
+  ): Promise<Map<string, string>> {
     const files = await readdir(absoluteOutput);
     const stems = new Map<string, string>();
     for (const stem of manifest.stems) {
@@ -367,7 +410,13 @@ export class PluginStemEngine implements StemEngine {
     if (missing.length > 0) {
       throw new ApiError('STEMS_FAILED', `The plugin did not produce: ${missing.join(', ')}`);
     }
+    return stems;
+  }
 
+  private async readNotes(
+    manifest: StemManifest,
+    absoluteOutput: string,
+  ): Promise<Map<string, StemNote[]>> {
     const notes = new Map<string, StemNote[]>();
     for (const stem of manifest.transcribe ?? []) {
       const path = join(absoluteOutput, `${stem}.notes.json`);
@@ -383,7 +432,7 @@ export class PluginStemEngine implements StemEngine {
       }
       notes.set(stem, parsed.data.notes);
     }
-    return { stems, notes };
+    return notes;
   }
 
   private async manifest(): Promise<StemManifest> {

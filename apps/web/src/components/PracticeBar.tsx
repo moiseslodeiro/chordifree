@@ -54,6 +54,171 @@ function playClick(context: AudioContext, when: number, accent: boolean): void {
   oscillator.stop(when + 0.07);
 }
 
+type Translate = ReturnType<typeof useT>;
+
+function markChipClass(active: boolean, set: boolean, variant: 'a' | 'b'): string {
+  if (active) return `tool-chip tool-chip-${variant}`;
+  if (set) return `tool-chip tool-chip-set tool-chip-set-${variant}`;
+  return 'tool-chip';
+}
+
+function practiceRangeLabel(
+  t: Translate,
+  markMode: 'a' | 'b' | null,
+  loopA: number | null,
+  loopB: number | null,
+): string {
+  if (markMode === 'a') return t('practice.chooseA');
+  if (markMode === 'b') return t('practice.chooseB');
+  if (loopA !== null && loopB !== null && loopB > loopA) {
+    return `${formatTime(loopA)} – ${formatTime(loopB)}`;
+  }
+  return t('practice.noRange');
+}
+
+interface LoopControlsProps {
+  markMode: 'a' | 'b' | null;
+  loopA: number | null;
+  loopB: number | null;
+  loopEnabled: boolean;
+  hasRange: boolean;
+  onToggleMarkMode: (mode: 'a' | 'b') => void;
+  onToggleLoop: () => void;
+  onClearLoop: () => void;
+}
+
+function LoopControls({
+  markMode,
+  loopA,
+  loopB,
+  loopEnabled,
+  hasRange,
+  onToggleMarkMode,
+  onToggleLoop,
+  onClearLoop,
+}: LoopControlsProps) {
+  const t = useT();
+  const aClassName = markChipClass(markMode === 'a', loopA !== null, 'a');
+  const bClassName = markChipClass(markMode === 'b', loopB !== null, 'b');
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1"
+      role="group"
+      aria-label={t('practice.loopGroup')}
+    >
+      <button
+        type="button"
+        className={aClassName}
+        aria-pressed={markMode === 'a'}
+        data-set={loopA !== null ? 'true' : undefined}
+        aria-label={t('practice.markA')}
+        title={t('practice.markATitle')}
+        onClick={() => onToggleMarkMode('a')}
+      >
+        A
+      </button>
+      <button
+        type="button"
+        className={bClassName}
+        aria-pressed={markMode === 'b'}
+        data-set={loopB !== null ? 'true' : undefined}
+        aria-label={t('practice.markB')}
+        title={t('practice.markBTitle')}
+        onClick={() => onToggleMarkMode('b')}
+      >
+        B
+      </button>
+      <button
+        type="button"
+        className={loopEnabled ? 'tool-chip-active' : 'tool-chip'}
+        aria-pressed={loopEnabled}
+        disabled={!hasRange}
+        title={t('practice.loopTitle')}
+        onClick={onToggleLoop}
+      >
+        {t('practice.loop')}
+      </button>
+      <button
+        type="button"
+        className="tool-chip"
+        disabled={loopA === null && loopB === null}
+        onClick={onClearLoop}
+      >
+        {t('practice.clear')}
+      </button>
+    </div>
+  );
+}
+
+interface PracticeExtrasProps {
+  beats: number[];
+  bpmDraft: string;
+  onBpmDraftChange: (value: string) => void;
+  onCommitManualBpm: () => void;
+  metronome: boolean;
+  duration: number;
+  onMetronomeChange: (value: boolean) => void;
+  countingIn: boolean;
+  onStartCountIn: () => void;
+}
+
+function PracticeExtras({
+  beats,
+  bpmDraft,
+  onBpmDraftChange,
+  onCommitManualBpm,
+  metronome,
+  duration,
+  onMetronomeChange,
+  countingIn,
+  onStartCountIn,
+}: PracticeExtrasProps) {
+  const t = useT();
+  return (
+    <>
+      {beats.length === 0 ? (
+        <label className="flex items-center gap-2 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-ink3">
+          {t('practice.bpm')}
+          <input
+            type="number"
+            className="tool-select w-16 font-mono text-xs tabular-nums normal-case tracking-normal"
+            min={MIN_BPM}
+            max={MAX_BPM}
+            step={1}
+            value={bpmDraft}
+            onChange={(event) => onBpmDraftChange(event.target.value)}
+            onBlur={onCommitManualBpm}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+            aria-label={t('practice.bpmLabel')}
+          />
+        </label>
+      ) : null}
+
+      <button
+        type="button"
+        className={metronome ? 'tool-chip-active' : 'tool-chip'}
+        aria-pressed={metronome}
+        disabled={duration <= 0}
+        title={beats.length === 0 ? t('practice.metronomeManual') : t('practice.metronomeOn')}
+        onClick={() => onMetronomeChange(!metronome)}
+      >
+        {t('practice.metronome')}
+      </button>
+
+      <button
+        type="button"
+        className="btn min-h-0 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.1em]"
+        onClick={onStartCountIn}
+        disabled={countingIn}
+      >
+        {countingIn ? t('practice.counting') : t('practice.countIn')}
+      </button>
+    </>
+  );
+}
+
 export function PracticeBar({
   adapter,
   clock,
@@ -242,68 +407,24 @@ export function PracticeBar({
   };
 
   const hasRange = loopA !== null && loopB !== null && loopB > loopA;
-  const rangeLabel =
-    markMode === 'a'
-      ? t('practice.chooseA')
-      : markMode === 'b'
-        ? t('practice.chooseB')
-        : hasRange
-          ? `${formatTime(loopA)} – ${formatTime(loopB)}`
-          : t('practice.noRange');
+  const rangeLabel = practiceRangeLabel(t, markMode, loopA, loopB);
 
   const toggleMarkMode = (mode: 'a' | 'b') => {
     onMarkModeChange(markMode === mode ? null : mode);
   };
 
-  const aClassName = `tool-chip${
-    markMode === 'a' ? ' tool-chip-a' : loopA !== null ? ' tool-chip-set tool-chip-set-a' : ''
-  }`;
-  const bClassName = `tool-chip${
-    markMode === 'b' ? ' tool-chip-b' : loopB !== null ? ' tool-chip-set tool-chip-set-b' : ''
-  }`;
-
   const practiceExtras = (
-    <>
-      {beats.length === 0 ? (
-        <label className="flex items-center gap-2 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-ink3">
-          {t('practice.bpm')}
-          <input
-            type="number"
-            className="tool-select w-16 font-mono text-xs tabular-nums normal-case tracking-normal"
-            min={MIN_BPM}
-            max={MAX_BPM}
-            step={1}
-            value={bpmDraft}
-            onChange={(event) => setBpmDraft(event.target.value)}
-            onBlur={commitManualBpm}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-            }}
-            aria-label={t('practice.bpmLabel')}
-          />
-        </label>
-      ) : null}
-
-      <button
-        type="button"
-        className={metronome ? 'tool-chip-active' : 'tool-chip'}
-        aria-pressed={metronome}
-        disabled={duration <= 0}
-        title={beats.length === 0 ? t('practice.metronomeManual') : t('practice.metronomeOn')}
-        onClick={() => onMetronomeChange(!metronome)}
-      >
-        {t('practice.metronome')}
-      </button>
-
-      <button
-        type="button"
-        className="btn min-h-0 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.1em]"
-        onClick={startCountIn}
-        disabled={countingIn}
-      >
-        {countingIn ? t('practice.counting') : t('practice.countIn')}
-      </button>
-    </>
+    <PracticeExtras
+      beats={beats}
+      bpmDraft={bpmDraft}
+      onBpmDraftChange={setBpmDraft}
+      onCommitManualBpm={commitManualBpm}
+      metronome={metronome}
+      duration={duration}
+      onMetronomeChange={onMetronomeChange}
+      countingIn={countingIn}
+      onStartCountIn={startCountIn}
+    />
   );
 
   return (
@@ -317,52 +438,16 @@ export function PracticeBar({
     >
       {embedded ? null : <span className="eyebrow"> {t('practice.eyebrow')} </span>}
 
-      <div
-        className="flex flex-wrap items-center gap-1"
-        role="group"
-        aria-label={t('practice.loopGroup')}
-      >
-        <button
-          type="button"
-          className={aClassName}
-          aria-pressed={markMode === 'a'}
-          data-set={loopA !== null ? 'true' : undefined}
-          aria-label={t('practice.markA')}
-          title={t('practice.markATitle')}
-          onClick={() => toggleMarkMode('a')}
-        >
-          A
-        </button>
-        <button
-          type="button"
-          className={bClassName}
-          aria-pressed={markMode === 'b'}
-          data-set={loopB !== null ? 'true' : undefined}
-          aria-label={t('practice.markB')}
-          title={t('practice.markBTitle')}
-          onClick={() => toggleMarkMode('b')}
-        >
-          B
-        </button>
-        <button
-          type="button"
-          className={loopEnabled ? 'tool-chip-active' : 'tool-chip'}
-          aria-pressed={loopEnabled}
-          disabled={!hasRange}
-          title={t('practice.loopTitle')}
-          onClick={toggleLoop}
-        >
-          {t('practice.loop')}
-        </button>
-        <button
-          type="button"
-          className="tool-chip"
-          disabled={loopA === null && loopB === null}
-          onClick={clearLoop}
-        >
-          {t('practice.clear')}
-        </button>
-      </div>
+      <LoopControls
+        markMode={markMode}
+        loopA={loopA}
+        loopB={loopB}
+        loopEnabled={loopEnabled}
+        hasRange={hasRange}
+        onToggleMarkMode={toggleMarkMode}
+        onToggleLoop={toggleLoop}
+        onClearLoop={clearLoop}
+      />
 
       <span className="font-mono text-[0.62rem] uppercase tabular-nums tracking-[0.1em] text-ink3">
         {rangeLabel}

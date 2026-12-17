@@ -28,6 +28,21 @@ const STATUS_KEYS = {
   error: 'mic.statusError',
 } as const;
 
+function statusDotClass(status: MicStatus): string {
+  if (status === 'listening') return 'bg-positive';
+  if (status === 'requesting') return 'animate-pulse bg-accent';
+  return 'bg-ink3';
+}
+
+function statusHelpKey(
+  status: MicStatus,
+): 'mic.deniedHelp' | 'mic.unsupportedHelp' | 'mic.errorHelp' | null {
+  if (status === 'denied') return 'mic.deniedHelp';
+  if (status === 'unsupported') return 'mic.unsupportedHelp';
+  if (status === 'error') return 'mic.errorHelp';
+  return null;
+}
+
 function MicrophoneIcon() {
   return (
     <svg
@@ -73,21 +88,14 @@ export function MicPractice({
   const targetLabel = target ? formatChord(target, notation, accidental) : null;
   const detectedLabel = detected ? formatChord(detected, notation, accidental) : null;
   const statusLabel = t(STATUS_KEYS[status]);
+  const dotClass = statusDotClass(status);
+  const helpKey = statusHelpKey(status);
 
   return (
     <section className="border-t border-line pt-4" aria-label={t('mic.aria')}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="flex items-center gap-2 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-ink3">
-          <span
-            aria-hidden="true"
-            className={`h-2 w-2 rounded-full ${
-              status === 'listening'
-                ? 'bg-positive'
-                : status === 'requesting'
-                  ? 'animate-pulse bg-accent'
-                  : 'bg-ink3'
-            }`}
-          />
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotClass}`} />
           <span aria-live="polite">{statusLabel}</span>
         </span>
 
@@ -133,15 +141,9 @@ export function MicPractice({
         </span>
       </div>
 
-      {status === 'denied' || status === 'unsupported' || status === 'error' ? (
+      {helpKey ? (
         <p className="note note-warning mt-3 text-xs leading-relaxed" role="alert">
-          {t(
-            status === 'denied'
-              ? 'mic.deniedHelp'
-              : status === 'unsupported'
-                ? 'mic.unsupportedHelp'
-                : 'mic.errorHelp',
-          )}
+          {t(helpKey)}
         </p>
       ) : null}
     </section>

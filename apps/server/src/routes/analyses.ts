@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { AppConfig } from '../config';
 import { ApiError, errorBody, toApiError } from '../errors';
 import type { JobQueue } from '../jobs/queue';
-import type { AnalysisJobStore, Job, JobRequester } from '../jobs/store';
+import type { AnalysisJobStore, Job, JobRequester, JobView } from '../jobs/store';
 import { analyzeUpload, analyzeYoutube } from '../services/analysis';
 import type { AnalyzerClient } from '../services/analyzer';
 import type { TemporaryAudioCache } from '../services/audio-cache';
@@ -162,6 +162,89 @@ async function dispatchCloudJob(
   }
 }
 
+async function runNewJob(
+  job: Job,
+  deps: AnalysesRouterDeps,
+  dispatch: () => Promise<void>,
+  start: () => void,
+): Promise<JobView> {
+  if (!deps.analysisDispatcher) {
+    start();
+    return deps.store.toView(job);
+  }
+  await dispatch();
+  // The dispatch step can mark the job as failed.
+  return deps.store.toView((await deps.store.get(job.id)) ?? job);
+}
+
+async function createUploadJob(
+  req: Request,
+  file: Express.Multer.File,
+  deps: AnalysesRouterDeps,
+): Promise<JobView> {
+  const { originalname, buffer } = file;
+  if (!isAllowedAudioExtension(originalname)) {
+    throw new ApiError('INVALID_AUDIO', 'Unsupported audio format');
+  }
+  if (!looksLikeAudio(buffer)) {
+    throw new ApiError('INVALID_AUDIO', 'The file does not look like valid audio');
+  }
+  await assertWithinQuota(req, deps);
+  await mkdir(deps.config.tempDir, { recursive: true });
+  const source = { type: 'upload' as const, filename: originalname };
+  const job = await deps.store.create(source, await requesterFor(req.authUser, deps));
+  return runNewJob(
+    job,
+    deps,
+    () => dispatchCloudJob(job, deps, buffer),
+    () =>
+      startInProcessJob(
+        job,
+        (report) => analyzeUpload(originalname, buffer, deps, report),
+        deps,
+      ),
+  );
+}
+
+async function cachedYoutubeJob(
+  source: { type: 'youtube'; videoId: string },
+  deps: AnalysesRouterDeps,
+): Promise<JobView | null> {
+  const cached = await deps.store.findByVideo(source.videoId, deps.config.analyzerVersion);
+  if (cached) return deps.store.toView(cached);
+  const persistent = await deps.analysisCache.get(source.videoId, deps.config.analyzerVersion);
+  if (!persistent) return null;
+  const job = await deps.store.create(source);
+  await deps.store.update(job.id, { status: 'done', progress: 100, result: persistent });
+  await deps.store.indexVideo(source.videoId, job.id, persistent.analyzerVersion);
+  return deps.store.toView((await deps.store.get(job.id)) ?? job);
+}
+
+async function createYoutubeJob(req: Request, deps: AnalysesRouterDeps): Promise<JobView> {
+  if (!req.is('application/json')) {
+    throw new ApiError('UNSUPPORTED_MEDIA', 'Send JSON or a multipart file');
+  }
+  const parsed = YoutubeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new ApiError('INVALID_REQUEST', 'The body must include youtubeUrl');
+  }
+  const videoId = extractVideoId(parsed.data.youtubeUrl);
+  const source = { type: 'youtube' as const, videoId };
+  if (!parsed.data.force) {
+    const existing = await cachedYoutubeJob(source, deps);
+    if (existing) return existing;
+  }
+  await assertWithinQuota(req, deps);
+  await mkdir(deps.config.tempDir, { recursive: true });
+  const job = await deps.store.create(source, await requesterFor(req.authUser, deps));
+  return runNewJob(
+    job,
+    deps,
+    () => dispatchCloudJob(job, deps),
+    () => startInProcessJob(job, (report) => analyzeYoutube(videoId, deps, report), deps),
+  );
+}
+
 export function createAnalysesRouter(deps: AnalysesRouterDeps): Router {
   const router = Router();
 
@@ -186,77 +269,9 @@ export function createAnalysesRouter(deps: AnalysesRouterDeps): Router {
 
   router.post('/', limiter, upload.single('file'), async (req, res, next) => {
     try {
-      if (req.file) {
-        const { originalname, buffer } = req.file;
-        if (!isAllowedAudioExtension(originalname)) {
-          throw new ApiError('INVALID_AUDIO', 'Unsupported audio format');
-        }
-        if (!looksLikeAudio(buffer)) {
-          throw new ApiError('INVALID_AUDIO', 'The file does not look like valid audio');
-        }
-
-        await assertWithinQuota(req, deps);
-        await mkdir(deps.config.tempDir, { recursive: true });
-        const source = { type: 'upload' as const, filename: originalname };
-        const job = await deps.store.create(source, await requesterFor(req.authUser, deps));
-        let view = deps.store.toView(job);
-        if (deps.analysisDispatcher) {
-          await dispatchCloudJob(job, deps, buffer);
-          // The dispatch step can mark the job as failed.
-          view = deps.store.toView((await deps.store.get(job.id)) ?? job);
-        } else {
-          startInProcessJob(
-            job,
-            (report) => analyzeUpload(originalname, buffer, deps, report),
-            deps,
-          );
-        }
-        res.status(202).json(view);
-        return;
-      }
-
-      if (!req.is('application/json')) {
-        throw new ApiError('UNSUPPORTED_MEDIA', 'Send JSON or a multipart file');
-      }
-
-      const parsed = YoutubeSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new ApiError('INVALID_REQUEST', 'The body must include youtubeUrl');
-      }
-
-      const videoId = extractVideoId(parsed.data.youtubeUrl);
-      const source = { type: 'youtube' as const, videoId };
-      if (!parsed.data.force) {
-        const cached = await deps.store.findByVideo(videoId, deps.config.analyzerVersion);
-        if (cached) {
-          res.status(202).json(deps.store.toView(cached));
-          return;
-        }
-        const persistent = await deps.analysisCache.get(videoId, deps.config.analyzerVersion);
-        if (persistent) {
-          const job = await deps.store.create(source);
-          await deps.store.update(job.id, {
-            status: 'done',
-            progress: 100,
-            result: persistent,
-          });
-          await deps.store.indexVideo(videoId, job.id, persistent.analyzerVersion);
-          res.status(202).json(deps.store.toView((await deps.store.get(job.id)) ?? job));
-          return;
-        }
-      }
-
-      await assertWithinQuota(req, deps);
-      await mkdir(deps.config.tempDir, { recursive: true });
-      const job = await deps.store.create(source, await requesterFor(req.authUser, deps));
-      let view = deps.store.toView(job);
-      if (deps.analysisDispatcher) {
-        await dispatchCloudJob(job, deps);
-        // The dispatch step can mark the job as failed.
-        view = deps.store.toView((await deps.store.get(job.id)) ?? job);
-      } else {
-        startInProcessJob(job, (report) => analyzeYoutube(videoId, deps, report), deps);
-      }
+      const view = req.file
+        ? await createUploadJob(req, req.file, deps)
+        : await createYoutubeJob(req, deps);
       res.status(202).json(view);
     } catch (error) {
       next(error);

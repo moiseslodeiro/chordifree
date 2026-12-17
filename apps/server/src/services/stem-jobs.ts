@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ApiError } from '../errors';
 import type { TemporaryAudioCache } from './audio-cache';
-import type { StemCache } from './stem-cache';
+import type { StemCache, StemCacheEntry } from './stem-cache';
 import type { StemEngine, StemNote } from './stems';
 
 export type StemJobStatus = 'queued' | 'processing' | 'done' | 'cancelled' | 'error';
@@ -74,44 +74,61 @@ export class StemJobs {
     const status = await this.engine.status();
     const plugin = `${status.name ?? 'unknown'}@${status.version ?? '0'}`;
     const cached = await this.cache.get(videoId, plugin);
-    if (cached) {
-      // Every visit to a cached song used to create a new in-memory job, which
-      // filled the job list with duplicates. Reuse the existing cached job.
-      const previous = [...this.jobs.values()].find(
-        (job) => job.view.videoId === videoId && job.view.status === 'done' && job.cached,
-      );
-      if (previous) return previous.view;
-      const files = new Map<string, string>();
-      for (const stem of cached.stems) {
-        const path = this.cache.file(cached, stem);
-        if (path) files.set(stem, path);
-      }
-      const notes = new Map<string, StemNote[]>();
-      for (const stem of cached.midi) {
-        notes.set(stem, (await this.cache.readNotes(cached, stem)) as StemNote[]);
-      }
-      const id = randomUUID();
-      const view: StemJobView = {
-        id,
-        videoId,
-        ...((cached.title ?? title) ? { title: cached.title ?? title } : {}),
-        status: 'done',
-        stems: [...files.keys()],
-        ...(notes.size > 0 ? { midi: [...notes.keys()] } : {}),
-        createdAt: cached.createdAt,
-        updatedAt: cached.createdAt,
-      };
-      this.jobs.set(id, {
-        view,
-        outputDir: '',
-        files,
-        notes,
-        controller: new AbortController(),
-        cached: true,
-      });
-      return view;
-    }
+    if (cached) return this.createCachedJob(videoId, title, cached);
+    return this.createFreshJob(videoId, title, plugin);
+  }
 
+  private existingCachedJob(videoId: string): StoredJob | undefined {
+    return [...this.jobs.values()].find(
+      (job) => job.view.videoId === videoId && job.view.status === 'done' && job.cached,
+    );
+  }
+
+  private async createCachedJob(
+    videoId: string,
+    title: string | undefined,
+    cached: StemCacheEntry,
+  ): Promise<StemJobView> {
+    // Every visit to a cached song used to create a new in-memory job, which
+    // filled the job list with duplicates. Reuse the existing cached job.
+    const previous = this.existingCachedJob(videoId);
+    if (previous) return previous.view;
+    const files = new Map<string, string>();
+    for (const stem of cached.stems) {
+      const path = this.cache.file(cached, stem);
+      if (path) files.set(stem, path);
+    }
+    const notes = new Map<string, StemNote[]>();
+    for (const stem of cached.midi) {
+      notes.set(stem, (await this.cache.readNotes(cached, stem)) as StemNote[]);
+    }
+    const id = randomUUID();
+    const view: StemJobView = {
+      id,
+      videoId,
+      ...((cached.title ?? title) ? { title: cached.title ?? title } : {}),
+      status: 'done',
+      stems: [...files.keys()],
+      ...(notes.size > 0 ? { midi: [...notes.keys()] } : {}),
+      createdAt: cached.createdAt,
+      updatedAt: cached.createdAt,
+    };
+    this.jobs.set(id, {
+      view,
+      outputDir: '',
+      files,
+      notes,
+      controller: new AbortController(),
+      cached: true,
+    });
+    return view;
+  }
+
+  private async createFreshJob(
+    videoId: string,
+    title: string | undefined,
+    plugin: string,
+  ): Promise<StemJobView> {
     const audio = await this.audioCache.get(videoId);
     if (!audio) {
       throw new ApiError(
@@ -119,7 +136,6 @@ export class StemJobs {
         'Play the song once so its temporary audio is available before separating it',
       );
     }
-
     const id = randomUUID();
     const timestamp = new Date(this.now()).toISOString();
     const view: StemJobView = {
@@ -198,28 +214,7 @@ export class StemJobs {
       const result = await this.engine.separate(inputPath, job.outputDir, job.controller.signal);
       job.files = result.stems;
       job.notes = result.notes;
-      try {
-        const entry = await this.cache.save({
-          videoId: job.view.videoId,
-          ...(job.view.title ? { title: job.view.title } : {}),
-          plugin,
-          sourceDir: job.outputDir,
-          stems: [...result.stems.keys()],
-          midi: [...result.notes.keys()],
-        });
-        job.cached = true;
-        const files = new Map<string, string>();
-        for (const stem of entry.stems) {
-          const path = this.cache.file(entry, stem);
-          if (path) files.set(stem, path);
-        }
-        job.files = files;
-      } catch (error) {
-        console.warn(
-          '[stems] could not cache the separation',
-          error instanceof Error ? error.message : error,
-        );
-      }
+      await this.cacheResult(job, plugin, result.stems, result.notes);
       job.view = {
         ...job.view,
         status: 'done',
@@ -228,24 +223,60 @@ export class StemJobs {
         updatedAt: new Date(this.now()).toISOString(),
       };
     } catch (error) {
-      if (
-        job.controller.signal.aborted ||
-        (error instanceof ApiError && error.code === 'STEMS_CANCELLED')
-      ) {
+      if (this.isCancellation(job, error)) {
         await this.finishCancelled(job);
         return;
       }
-      const apiError =
-        error instanceof ApiError ? error : new ApiError('STEMS_FAILED', 'The plugin failed');
-      job.view = {
-        ...job.view,
-        status: 'error',
-        error: { code: apiError.code, message: apiError.message },
-        updatedAt: new Date(this.now()).toISOString(),
-      };
-      if (!job.cached) {
-        await rm(job.outputDir, { recursive: true, force: true }).catch(() => undefined);
+      await this.failJob(job, error);
+    }
+  }
+
+  private async cacheResult(
+    job: StoredJob,
+    plugin: string,
+    stems: Map<string, string>,
+    notes: Map<string, StemNote[]>,
+  ): Promise<void> {
+    try {
+      const entry = await this.cache.save({
+        videoId: job.view.videoId,
+        ...(job.view.title ? { title: job.view.title } : {}),
+        plugin,
+        sourceDir: job.outputDir,
+        stems: [...stems.keys()],
+        midi: [...notes.keys()],
+      });
+      job.cached = true;
+      const files = new Map<string, string>();
+      for (const stem of entry.stems) {
+        const path = this.cache.file(entry, stem);
+        if (path) files.set(stem, path);
       }
+      job.files = files;
+    } catch (error) {
+      console.warn(
+        '[stems] could not cache the separation',
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+
+  private isCancellation(job: StoredJob, error: unknown): boolean {
+    if (job.controller.signal.aborted) return true;
+    return error instanceof ApiError && error.code === 'STEMS_CANCELLED';
+  }
+
+  private async failJob(job: StoredJob, error: unknown): Promise<void> {
+    const apiError =
+      error instanceof ApiError ? error : new ApiError('STEMS_FAILED', 'The plugin failed');
+    job.view = {
+      ...job.view,
+      status: 'error',
+      error: { code: apiError.code, message: apiError.message },
+      updatedAt: new Date(this.now()).toISOString(),
+    };
+    if (!job.cached) {
+      await rm(job.outputDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 

@@ -34,6 +34,7 @@ interface BeatCellButtonProps {
 }
 
 type LoopRole = 'a' | 'b' | 'ab' | 'range' | null;
+type Translate = ReturnType<typeof useT>;
 
 const LOOP_LABELS: Record<
   Exclude<LoopRole, null>,
@@ -50,6 +51,46 @@ const LOOP_MARKS: Record<'a' | 'b' | 'ab', string> = {
   b: 'B',
   ab: 'A·B',
 };
+
+function isLowConfidence(cell: BeatCell): boolean {
+  return cell.chord !== null && cell.confidence !== undefined && cell.confidence < 0.4;
+}
+
+function confidencePercent(cell: BeatCell): number | undefined {
+  return cell.confidence === undefined ? undefined : Math.round(cell.confidence * 100);
+}
+
+function visibleLoopMark(showLoopMark: boolean, loopRole: LoopRole): string | null {
+  if (!showLoopMark || !loopRole || loopRole === 'range') return null;
+  return LOOP_MARKS[loopRole];
+}
+
+function beatCellClass(barStart: boolean, cellIndex: number): string {
+  return `beat-cell ${barStart && cellIndex > 0 ? 'border-l-2 border-l-line-strong' : ''}`;
+}
+
+function beatAriaLabel(
+  t: Translate,
+  rowIndex: number,
+  cell: BeatCell,
+  beatsPerBar: number,
+  chordDescription: string,
+  loopRole: LoopRole,
+  lowConfidence: boolean,
+  practiceHit: boolean,
+): string {
+  let label = t('grid.rowLabel', {
+    row: rowIndex + 1,
+    bar: Math.floor(cell.beatIndex / beatsPerBar) + 1,
+    beat: (cell.beatIndex % beatsPerBar) + 1,
+    chord: chordDescription,
+    time: formatTime(cell.time),
+  });
+  if (loopRole) label += t(LOOP_LABELS[loopRole]);
+  if (lowConfidence) label += t('grid.lowConfidence');
+  if (practiceHit) label += t('mic.hitLabel');
+  return label;
+}
 
 const BeatCellButton = memo(function BeatCellButton({
   cell,
@@ -73,19 +114,19 @@ const BeatCellButton = memo(function BeatCellButton({
   const barIndex = Math.floor(cell.beatIndex / beatsPerBar);
   const label = formatChordOrSilence(cell.chord, notation, accidental);
   const chordDescription = cell.chord ? `${t('common.chord')} ${label}` : t('common.silence');
-  const lowConfidence =
-    cell.chord !== null && cell.confidence !== undefined && cell.confidence < 0.4;
-  const accessibleLabel =
-    t('grid.rowLabel', {
-      row: rowIndex + 1,
-      bar: Math.floor(cell.beatIndex / beatsPerBar) + 1,
-      beat: (cell.beatIndex % beatsPerBar) + 1,
-      chord: chordDescription,
-      time: formatTime(cell.time),
-    }) +
-    (loopRole ? t(LOOP_LABELS[loopRole]) : '') +
-    (lowConfidence ? t('grid.lowConfidence') : '') +
-    (practiceHit ? t('mic.hitLabel') : '');
+  const lowConfidence = isLowConfidence(cell);
+  const accessibleLabel = beatAriaLabel(
+    t,
+    rowIndex,
+    cell,
+    beatsPerBar,
+    chordDescription,
+    loopRole,
+    lowConfidence,
+    practiceHit,
+  );
+  const loopMark = visibleLoopMark(showLoopMark, loopRole);
+  const confidencePct = confidencePercent(cell);
 
   return (
     <button
@@ -94,33 +135,31 @@ const BeatCellButton = memo(function BeatCellButton({
       data-beat-index={cell.beatIndex}
       data-row-index={rowIndex}
       data-cell-index={cellIndex}
-      data-active={active ? 'true' : 'false'}
-      data-change={cell.change ? 'true' : 'false'}
+      data-active={String(active)}
+      data-change={String(cell.change)}
       data-loop={loopRole ?? undefined}
       data-mark-preview={markPreview ?? undefined}
       data-practice-hit={practiceHit ? 'true' : undefined}
-      data-confidence={
-        cell.confidence === undefined ? undefined : Math.round(cell.confidence * 100)
-      }
+      data-confidence={confidencePct}
       aria-current={active ? 'true' : undefined}
       aria-label={accessibleLabel}
-      className={`beat-cell ${barStart && cellIndex > 0 ? 'border-l-2 border-l-line-strong' : ''}`}
+      className={beatCellClass(barStart, cellIndex)}
       onClick={() => onSeek(cell.time)}
       onMouseEnter={() => onHoverBar(barIndex)}
       onFocus={() => onHoverBar(barIndex)}
       onKeyDown={(event) => onNavigate(event, rowIndex, cellIndex)}
     >
       {cell.change ? <span className="beat-label max-w-full truncate">{label}</span> : null}
-      {showLoopMark && loopRole && loopRole !== 'range' ? (
+      {loopMark ? (
         <span className="beat-loop-mark" aria-hidden="true">
-          {LOOP_MARKS[loopRole]}
+          {loopMark}
         </span>
       ) : null}
       {cell.change && lowConfidence ? (
         <span
           className="beat-confidence"
           aria-hidden="true"
-          title={t('grid.confidence', { percent: Math.round((cell.confidence ?? 0) * 100) })}
+          title={t('grid.confidence', { percent: confidencePct ?? 0 })}
         >
           ?
         </span>
@@ -267,41 +306,65 @@ export function BeatGrid({
     return null;
   };
 
+  const navigateHorizontal = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    rowIndex: number,
+    cellIndex: number,
+  ) => {
+    event.preventDefault();
+    const row = rows[rowIndex];
+    if (!row) return;
+    const direction: -1 | 1 = event.key === 'ArrowRight' ? 1 : -1;
+    const target = neighborInRow(row, cellIndex, direction);
+    if (target) focusBeat(target.beatIndex);
+  };
+
+  const navigateVertical = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    rowIndex: number,
+    cellIndex: number,
+  ) => {
+    event.preventDefault();
+    const direction: -1 | 1 = event.key === 'ArrowDown' ? 1 : -1;
+    const targetRow = rows[rowIndex + direction];
+    if (!targetRow) return;
+    const sameCell = targetRow.cells[cellIndex] ?? null;
+    const target = sameCell ?? firstCellIn(targetRow.index);
+    if (target) focusBeat(target.beatIndex);
+  };
+
+  const navigateHome = (event: KeyboardEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const first = rows[0] ? firstCellIn(rows[0].index) : null;
+    if (first) focusBeat(first.beatIndex);
+  };
+
+  const navigateEnd = (event: KeyboardEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const last = rows.length > 0 ? lastCellIn(rows.length - 1) : null;
+    if (last) focusBeat(last.beatIndex);
+  };
+
   const navigate = (
     event: KeyboardEvent<HTMLButtonElement>,
     rowIndex: number,
     cellIndex: number,
   ) => {
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      event.preventDefault();
-      const row = rows[rowIndex];
-      if (!row) return;
-      const target = neighborInRow(row, cellIndex, event.key === 'ArrowRight' ? 1 : -1);
-      if (target) focusBeat(target.beatIndex);
+    const { key } = event;
+    if (key === 'ArrowRight' || key === 'ArrowLeft') {
+      navigateHorizontal(event, rowIndex, cellIndex);
       return;
     }
-
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const targetRow = rows[rowIndex + (event.key === 'ArrowDown' ? 1 : -1)];
-      if (!targetRow) return;
-      const sameCell = targetRow.cells[cellIndex] ?? null;
-      const target = sameCell ?? firstCellIn(targetRow.index);
-      if (target) focusBeat(target.beatIndex);
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      navigateVertical(event, rowIndex, cellIndex);
       return;
     }
-
-    if (event.key === 'Home') {
-      event.preventDefault();
-      const first = rows[0] ? firstCellIn(rows[0].index) : null;
-      if (first) focusBeat(first.beatIndex);
+    if (key === 'Home') {
+      navigateHome(event);
       return;
     }
-
-    if (event.key === 'End') {
-      event.preventDefault();
-      const last = rows.length > 0 ? lastCellIn(rows.length - 1) : null;
-      if (last) focusBeat(last.beatIndex);
+    if (key === 'End') {
+      navigateEnd(event);
     }
   };
 

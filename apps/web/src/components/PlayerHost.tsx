@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { PlayerAdapter } from '../player/types';
 import { AudioPlayerAdapter } from '../player/audio';
 import { FakePlayerAdapter } from '../player/fake';
@@ -26,6 +26,163 @@ interface PlayerHostProps {
 interface TemporaryAudio {
   videoId: string;
   url: string;
+}
+
+type PlayerMode = 'audio' | 'fake' | 'missing' | 'video';
+
+function temporaryUrlFor(
+  temporary: TemporaryAudio | null,
+  videoId: string | null,
+): string | null {
+  return temporary && temporary.videoId === videoId ? temporary.url : null;
+}
+
+function hasMix(mix: PlayerHostProps['mix']): boolean {
+  return Boolean(mix && mix.stems.length > 0);
+}
+
+function resolvePlayableUrl(
+  overrideUrl: string | null,
+  videoId: string | null,
+  temporaryUrl: string | null,
+  audioUrl: string | null,
+): string | null {
+  return overrideUrl ?? (videoId ? temporaryUrl : audioUrl);
+}
+
+function playerMode(
+  forceFake: boolean,
+  playableUrl: string | null,
+  videoId: string | null,
+): PlayerMode {
+  if (forceFake) return 'fake';
+  if (playableUrl) return 'audio';
+  if (videoId) return 'video';
+  return 'missing';
+}
+
+function YoutubeThumbnail({
+  videoId,
+  variant,
+}: {
+  videoId: string;
+  variant: 'default' | 'compact';
+}) {
+  return (
+    <figure
+      data-testid="player-thumbnail"
+      data-variant={variant}
+      className={`relative overflow-hidden rounded-lg border border-line bg-black ${
+        variant === 'compact' ? 'mx-auto w-full max-w-[22rem]' : ''
+      }`}
+    >
+      <img
+        src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+        alt=""
+        className="aspect-video w-full object-cover"
+        loading="lazy"
+      />
+      <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-white">
+        YouTube
+      </span>
+    </figure>
+  );
+}
+
+function HiddenAudio({
+  mixActive,
+  mode,
+  playableUrl,
+  audioRef,
+  onError,
+}: {
+  mixActive: boolean;
+  mode: PlayerMode;
+  playableUrl: string | null;
+  audioRef: RefObject<HTMLAudioElement | null>;
+  onError: () => void;
+}) {
+  const t = useT();
+  if (mixActive || mode !== 'audio' || !playableUrl) return null;
+  return (
+    <audio
+      key={playableUrl}
+      ref={audioRef}
+      src={playableUrl}
+      preload="metadata"
+      className="hidden"
+      onError={onError}
+    >
+      {t('player.audioUnsupported')}
+    </audio>
+  );
+}
+
+function PlayerModeNotices({
+  videoId,
+  mode,
+}: {
+  videoId: string | null;
+  mode: PlayerMode;
+}) {
+  const t = useT();
+  return (
+    <>
+      {mode === 'fake' ? (
+        <div className="note note-info text-sm leading-relaxed">{t('player.demo')}</div>
+      ) : null}
+
+      {mode === 'missing' ? (
+        <div className="note note-warning text-sm leading-relaxed">{t('player.audioMissing')}</div>
+      ) : null}
+
+      {!videoId && mode === 'audio' ? (
+        <div className="note note-info text-sm leading-relaxed">{t('player.audioFileHint')}</div>
+      ) : null}
+    </>
+  );
+}
+
+function PlayerStatusNotices({
+  videoId,
+  preparing,
+  prepareFailed,
+  onRetry,
+}: {
+  videoId: string | null;
+  preparing: boolean;
+  prepareFailed: boolean;
+  onRetry: () => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      {videoId && preparing ? (
+        <div
+          className="note note-info flex items-center gap-2 text-sm leading-relaxed"
+          role="status"
+        >
+          <span
+            className="inline-block size-2 shrink-0 animate-pulse rounded-full bg-accent"
+            aria-hidden="true"
+          />
+          {t('player.pitchPreparing')}
+        </div>
+      ) : null}
+
+      {videoId && prepareFailed ? (
+        <div
+          className="note note-warning flex flex-wrap items-center gap-2 text-sm leading-relaxed"
+          role="alert"
+        >
+          <span>{t('player.pitchAudioFailed')}</span>
+          <button type="button" className="btn min-h-0 px-3 py-1.5 text-xs" onClick={onRetry}>
+            {t('common.retry')}
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 export function PlayerHost({
@@ -62,16 +219,10 @@ export function PlayerHost({
   errorCallback.current = onPlaybackError;
 
   const videoId = song.source.type === 'youtube' ? song.source.videoId : null;
-  const temporaryUrl = temporary && temporary.videoId === videoId ? temporary.url : null;
-  const mixActive = Boolean(mix && mix.stems.length > 0);
-  const playableUrl = overrideUrl ?? (videoId ? temporaryUrl : audioUrl);
-  const mode: 'audio' | 'fake' | 'missing' | 'video' = forceFake
-    ? 'fake'
-    : playableUrl
-      ? 'audio'
-      : videoId
-        ? 'video'
-        : 'missing';
+  const temporaryUrl = temporaryUrlFor(temporary, videoId);
+  const mixActive = hasMix(mix);
+  const playableUrl = resolvePlayableUrl(overrideUrl, videoId, temporaryUrl, audioUrl);
+  const mode = playerMode(forceFake, playableUrl, videoId);
 
   useEffect(() => {
     const url = temporary?.url;
@@ -164,75 +315,24 @@ export function PlayerHost({
 
   return (
     <div className="space-y-3">
-      {videoId ? (
-        <figure
-          data-testid="player-thumbnail"
-          data-variant={variant}
-          className={`relative overflow-hidden rounded-lg border border-line bg-black ${
-            variant === 'compact' ? 'mx-auto w-full max-w-[22rem]' : ''
-          }`}
-        >
-          <img
-            src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-            alt=""
-            className="aspect-video w-full object-cover"
-            loading="lazy"
-          />
-          <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-white">
-            YouTube
-          </span>
-        </figure>
-      ) : null}
+      {videoId ? <YoutubeThumbnail videoId={videoId} variant={variant} /> : null}
 
-      {!mixActive && mode === 'audio' && playableUrl ? (
-        <audio
-          key={playableUrl}
-          ref={audioRef}
-          src={playableUrl}
-          preload="metadata"
-          className="hidden"
-          onError={audioError}
-        >
-          {t('player.audioUnsupported')}
-        </audio>
-      ) : null}
+      <HiddenAudio
+        mixActive={mixActive}
+        mode={mode}
+        playableUrl={playableUrl}
+        audioRef={audioRef}
+        onError={audioError}
+      />
 
-      {mode === 'fake' ? (
-        <div className="note note-info text-sm leading-relaxed">{t('player.demo')}</div>
-      ) : null}
+      <PlayerModeNotices videoId={videoId} mode={mode} />
 
-      {mode === 'missing' ? (
-        <div className="note note-warning text-sm leading-relaxed">{t('player.audioMissing')}</div>
-      ) : null}
-
-      {!videoId && mode === 'audio' ? (
-        <div className="note note-info text-sm leading-relaxed">{t('player.audioFileHint')}</div>
-      ) : null}
-
-      {videoId && preparing ? (
-        <div
-          className="note note-info flex items-center gap-2 text-sm leading-relaxed"
-          role="status"
-        >
-          <span
-            className="inline-block size-2 shrink-0 animate-pulse rounded-full bg-accent"
-            aria-hidden="true"
-          />
-          {t('player.pitchPreparing')}
-        </div>
-      ) : null}
-
-      {videoId && prepareFailed ? (
-        <div
-          className="note note-warning flex flex-wrap items-center gap-2 text-sm leading-relaxed"
-          role="alert"
-        >
-          <span>{t('player.pitchAudioFailed')}</span>
-          <button type="button" className="btn min-h-0 px-3 py-1.5 text-xs" onClick={retryAudio}>
-            {t('common.retry')}
-          </button>
-        </div>
-      ) : null}
+      <PlayerStatusNotices
+        videoId={videoId}
+        preparing={preparing}
+        prepareFailed={prepareFailed}
+        onRetry={retryAudio}
+      />
     </div>
   );
 }

@@ -707,6 +707,25 @@ function isTransientPollError(error: unknown): boolean {
   return error instanceof TypeError;
 }
 
+function shouldRetryPoll(
+  error: unknown,
+  signal: AbortSignal | undefined,
+  transientFailures: number,
+): boolean {
+  return !signal?.aborted && isTransientPollError(error) && transientFailures < POLL_RETRIES;
+}
+
+function completedAnalysis(view: AnalysisView): AnalysisResult | null {
+  if (view.status === 'done' && view.result) return view.result;
+  if (view.status === 'error') {
+    throw new ApiClientError(
+      view.error?.code ?? 'ANALYSIS_FAILED',
+      view.error?.message ?? t('error.analysisFailed'),
+    );
+  }
+  return null;
+}
+
 export async function pollAnalysis(id: string, options: PollOptions = {}): Promise<AnalysisResult> {
   const interval = options.intervalMs ?? 1000;
   let transientFailures = 0;
@@ -717,11 +736,7 @@ export async function pollAnalysis(id: string, options: PollOptions = {}): Promi
       view = await getAnalysis(id, options.signal);
       transientFailures = 0;
     } catch (error) {
-      if (
-        options.signal?.aborted ||
-        !isTransientPollError(error) ||
-        transientFailures >= POLL_RETRIES
-      ) {
+      if (!shouldRetryPoll(error, options.signal, transientFailures)) {
         throw error;
       }
       transientFailures += 1;
@@ -729,13 +744,8 @@ export async function pollAnalysis(id: string, options: PollOptions = {}): Promi
       continue;
     }
     options.onUpdate?.(view);
-    if (view.status === 'done' && view.result) return view.result;
-    if (view.status === 'error') {
-      throw new ApiClientError(
-        view.error?.code ?? 'ANALYSIS_FAILED',
-        view.error?.message ?? t('error.analysisFailed'),
-      );
-    }
+    const result = completedAnalysis(view);
+    if (result) return result;
     await sleep(interval, options.signal);
   }
 }
