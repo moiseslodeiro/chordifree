@@ -1125,7 +1125,7 @@ body.performance-mode .song-view {
   position: absolute;
   right: 0;
   top: calc(100% + 0.35rem);
-  z-index: 30;
+  z-index: 40;
   min-width: 12rem;
   padding: 0.3rem;
   border: 1px solid rgb(var(--color-line));

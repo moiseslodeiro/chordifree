@@ -42,6 +42,24 @@ describe('config defaults', () => {
     expect(loadConfig({ ANALYSIS_DAILY_QUOTA: '0' }).analysisDailyQuota).toBe(0);
   });
 
+  it('enables the local stems installer by default in local mode', () => {
+    const config = loadConfig({});
+    expect(config.stemsSetupDir).toBeTruthy();
+    expect(config.stemsPluginSource).toMatch(/services[\\/]stems-plugin$/);
+    expect(config.stemsPluginDir).toBe(config.stemsSetupDir);
+    expect(config.local).toBe(true);
+  });
+
+  it('does not enable local stems defaults on a hosted configuration', () => {
+    const config = loadConfig({
+      HOST: '0.0.0.0',
+      CORS_ORIGIN: 'https://app.example.com',
+    });
+    expect(config.stemsSetupDir).toBeUndefined();
+    expect(config.stemsPluginDir).toBeUndefined();
+    expect(config.local).toBe(false);
+  });
+
   it('reads the optional YouTube extractor configuration', () => {
     const config = loadConfig({
       YOUTUBE_EXTRACTOR_URL: 'https://extractor.example.com',

@@ -63,15 +63,15 @@ describe('reduceChordSegments', () => {
     expect(result.map((item) => item.chord?.root)).toEqual([0, 7, 9, 5]);
   });
 
-  it('absorbs into the next chord when it is the longer neighbour', () => {
+  it('keeps the next chord at its real start when absorbing a passing chord', () => {
     const result = reduceChordSegments(
       [segment(0, 1, 'C'), segment(1, 1.4, 'G'), segment(1.4, 10, 'Am')],
       beats,
     );
 
     expect(result.map((item) => [item.start, item.end, item.chord?.root])).toEqual([
-      [0, 1, 0],
-      [1, 10, 9],
+      [0, 1.4, 0],
+      [1.4, 10, 9],
     ]);
   });
 
@@ -89,9 +89,27 @@ describe('reduceChordSegments', () => {
     );
 
     expect(result.map((item) => [item.start, item.end, item.chord?.root])).toEqual([
-      [0, 4, 0],
-      [4, 9, 9],
+      [0, 4.5, 0],
+      [4.5, 9, 9],
     ]);
+  });
+
+  it('preserves the start time of every chord that survives reduction', () => {
+    const input = [
+      segment(0, 1, 'C'),
+      segment(1, 1.4, 'G'),
+      segment(1.4, 4, 'Am'),
+      segment(4, 5, 'F'),
+      segment(5, 8, 'C'),
+    ];
+    const starts = new Set(input.map((item) => item.start));
+
+    for (const level of ['normal', 'max'] as const) {
+      const result = reduceChordSegments(input, beats, level);
+      for (const item of result) {
+        if (item.chord) expect(starts.has(item.start)).toBe(true);
+      }
+    }
   });
 
   it('keeps explicit silences', () => {

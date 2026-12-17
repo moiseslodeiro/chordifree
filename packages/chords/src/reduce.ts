@@ -203,12 +203,6 @@ function isStructural(
   return true;
 }
 
-/** Duration plus global harmonic weight of the root, to break ties. */
-function importance(segment: ChordSegment, profile: HarmonyProfile): number {
-  if (!segment.chord) return duration(segment);
-  return duration(segment) + rootDuration(segment.chord.root, profile);
-}
-
 /** Chord with the most presence within a window (one bar). */
 function dominantChord(slots: ChordSegment[]): Chord | null {
   const totals: Array<{ chord: Chord; total: number }> = [];
@@ -309,20 +303,43 @@ function dominantPlacement(
           segment.end > firstDominant.start + EPSILON,
       )
     : undefined;
-  if (
-    source !== undefined &&
-    source.start < start - EPSILON &&
-    source.start > windowStart - window + EPSILON
-  ) {
+  if (source !== undefined && source.start < start - EPSILON) {
     start = source.start;
     movedEarlier = true;
   }
   return { start, chord: dominant, movedEarlier };
 }
 
-function leadingChord(slots: ChordSegment[], before: number): Chord | null {
-  const earlier = slots.filter((slot) => slot.start < before - EPSILON);
-  return earlier[earlier.length - 1]?.chord ?? null;
+/**
+ * Start time of the chord that sounds just before `before` inside the bar.
+ * Uses the source segment so a split bar-boundary slot keeps its real time.
+ */
+function leadingStart(
+  slots: ChordSegment[],
+  before: number,
+  segments: ChordSegment[],
+): { start: number; chord: Chord } | null {
+  const earlier = slots.filter((slot) => slot.start < before - EPSILON && slot.chord !== null);
+  const slot = earlier[earlier.length - 1];
+  if (!slot?.chord) return null;
+  const source = segments.find(
+    (segment) =>
+      segment.chord !== null &&
+      chordEquals(segment.chord, slot.chord!) &&
+      segment.start <= slot.start + EPSILON &&
+      segment.end > slot.start + EPSILON,
+  );
+  return { start: source?.start ?? slot.start, chord: slot.chord };
+}
+
+function trimCollapsed(collapsed: ChordSegment[], start: number): void {
+  while (collapsed.length > 0) {
+    const previous = collapsed[collapsed.length - 1]!;
+    if (previous.end <= start + EPSILON) return;
+    previous.end = start;
+    if (previous.end - previous.start <= EPSILON) collapsed.pop();
+    else return;
+  }
 }
 
 function collapseWindows(
@@ -344,20 +361,14 @@ function collapseWindows(
       continue;
     }
 
-    if (placement.movedEarlier) {
-      const previous = collapsed[collapsed.length - 1];
-      if (previous && previous.end > placement.start + EPSILON) {
-        previous.end = Math.max(previous.start, placement.start);
-        if (previous.end - previous.start <= EPSILON) collapsed.pop();
-      }
-    }
+    if (placement.movedEarlier) trimCollapsed(collapsed, placement.start);
 
     if (placement.start > windowStart + EPSILON) {
-      collapsed.push({
-        start: windowStart,
-        end: placement.start,
-        chord: leadingChord(list, placement.start),
-      });
+      const leading = leadingStart(list, placement.start, segments);
+      if (leading && leading.start < placement.start - EPSILON) {
+        trimCollapsed(collapsed, leading.start);
+        collapsed.push({ start: leading.start, end: placement.start, chord: leading.chord });
+      }
     }
 
     collapsed.push({ start: placement.start, end: windowEnd, chord: placement.chord });
@@ -415,37 +426,27 @@ function longestChord(segments: ChordSegment[]): ChordSegment | null {
 }
 
 /**
- * Gives a run of passing chords to the more important neighbour, or keeps it
- * when it sits between silences and has no stable harmony to join.
+ * Extends the previous chord over a run of passing chords so the next chord
+ * keeps its original start time. A run between silences is kept as it is.
  */
 function absorbRun(
   reduced: ChordSegment[],
   working: ChordSegment[],
   index: number,
   last: number,
-  profile: HarmonyProfile,
 ): void {
   const previous = reduced[reduced.length - 1];
   const next = working[last + 1];
   const previousChord = previous && previous.chord !== null ? previous : undefined;
   const nextChord = next && next.chord !== null ? next : undefined;
 
-  if (previousChord && nextChord) {
-    if (importance(previousChord, profile) >= importance(nextChord, profile)) {
-      previousChord.end = working[last]!.end;
-    } else {
-      nextChord.start = working[index]!.start;
-    }
-    return;
-  }
+  // Extending the previous chord keeps every remaining chord at its original
+  // start time; moving the next chord earlier would shift it on the timeline.
   if (previousChord) {
     previousChord.end = working[last]!.end;
     return;
   }
-  if (nextChord) {
-    nextChord.start = working[index]!.start;
-    return;
-  }
+  if (nextChord) return;
   for (let cursor = index; cursor <= last; cursor += 1) {
     reduced.push({ ...working[cursor]! });
   }
@@ -454,7 +455,6 @@ function absorbRun(
 function absorbPassingRuns(
   working: ChordSegment[],
   structural: boolean[],
-  profile: HarmonyProfile,
 ): ChordSegment[] {
   const reduced: ChordSegment[] = [];
   for (let index = 0; index < working.length; index += 1) {
@@ -471,7 +471,7 @@ function absorbPassingRuns(
       if (candidate.chord === null || structural[last + 1]) break;
       last += 1;
     }
-    absorbRun(reduced, working, index, last, profile);
+    absorbRun(reduced, working, index, last);
     index = last;
   }
   return reduced;
@@ -500,7 +500,7 @@ export function reduceChordSegments(
     return longest ? [{ ...longest }] : working;
   }
 
-  const result = mergeAdjacent(absorbPassingRuns(working, structural, profile));
+  const result = mergeAdjacent(absorbPassingRuns(working, structural));
   if (!result.some((segment) => segment.chord !== null)) {
     const longest = longestChord(simplified);
     return longest ? [longest] : [];
