@@ -63,8 +63,8 @@
 | RD-002 | La copia local debe seguir siendo utilizable si falla la nube | Implementado |
 | RD-003 | La nube debe guardar cada usuario bajo su `uid` | Implementado |
 | RD-004 | La allowlist debe ser independiente de la biblioteca | Implementado |
-| RD-005 | Debe existir una política de retención/borrado de Firestore | **Parcial**: TTL operativo; falta runbook de borrado |
-| RD-006 | Debe existir un backup/export de Firestore | **Pendiente** |
+| RD-005 | Debe existir una política de retención/borrado de Firestore | Implementado: TTL operativo + runbook en `docs/OPERATIONS.md` |
+| RD-006 | Debe existir un backup/export de Firestore | Implementado: export diario programado (Cloud Scheduler) con retención por lifecycle |
 
 ## Supuestos
 

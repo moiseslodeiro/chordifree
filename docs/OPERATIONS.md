@@ -90,19 +90,48 @@ echo "https://console.cloud.google.com/traces/list?project=$(terraform output -r
 
 ## Firestore backup and restore
 
+Terraform creates a bucket (`firestore_backup_bucket` output) and a Cloud Scheduler job that
+exports every Firestore collection daily at 03:00 UTC under the `<name_prefix>` prefix. The
+bucket lifecycle deletes backups older than `firestore_backup_retention_days` (default 30).
+Check the scheduler and the latest export:
+
+```bash
+# Run from the repository root
+gcloud scheduler jobs describe "$(terraform -chdir=deploy/gcp output -raw firestore_backup_job)" \
+  --location "$(terraform -chdir=deploy/gcp output -raw region)"
+gcloud storage ls "gs://$(terraform -chdir=deploy/gcp output -raw firestore_backup_bucket)/$(terraform -chdir=deploy/gcp output -raw firestore_backup_prefix)" | tail
+```
+
+The scheduler job retries transient failures, and a Cloud Monitoring alert emails the operator
+when the job reports an error.
+
+For an extra export before risky changes:
+
 ```bash
 cd deploy/gcp
+./backup-firestore.sh gs://$(terraform output -raw firestore_backup_bucket)/$(terraform output -raw firestore_backup_prefix)/$(date -u +%Y-%m-%dT%H-%M-%SZ)
 
-# Export all collections
-./backup-firestore.sh gs://your-backup-bucket/chordifree/$(date -u +%Y-%m-%dT%H-%M-%SZ)
-
-# Import (replace the timestamp)
-gcloud firestore import gs://your-backup-bucket/chordifree/2026-11-16T18-00-00Z \
+# Restore from an export prefix (replace the timestamp directory printed by the export)
+gcloud firestore import gs://<bucket>/<prefix>/<timestamp> \
   --project "$(terraform output -raw project_id)" \
   --database "$(terraform output -raw firestore_database)"
 ```
 
-The bucket needs a lifecycle policy. Firestore exports require the import/export permissions.
+## Data deletion runbook
+
+- User libraries live in `chordifree_users/{uid}` and the allowlist in `chordifree_access/{email}`.
+  Expiring collections (`chordifree_analysis`, `chordifree_analysis_log`,
+  `chordifree_analysis_jobs`, `chordifree_analysis_quota`, `chordifree_analysis_inputs`) carry a
+  Firestore TTL; backups kept by the scheduled export expire with the bucket lifecycle.
+- A user can delete their cloud library from the account menu; non-administrators also lose
+  allowlist access. The local device copy is not touched.
+- To remove an administrator or revoke access without a sign-in, delete their
+  `chordifree_access/{email}` document (or remove them from `admin_emails` and re-apply) and
+  delete `chordifree_users/{uid}` from the Firestore console if their library must go too.
+- For a full data wipe, disable the Cloud Scheduler backup job and delete the bucket objects
+  first if backups must not survive, then delete the collections or the Firestore database.
+  `terraform destroy` keeps the database (`deletion_policy = "ABANDON"`); deleting the
+  database explicitly requires changing that policy or using the console.
 
 ## Terraform state
 

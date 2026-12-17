@@ -17,7 +17,7 @@ Escala: probabilidad e impacto `Baja / Media / Alta`; nivel = combinación cuali
 | RT-011 | `App.tsx` concentra demasiada lógica y favorece regresiones | Alta | Medio | Alto | Hooks/páginas extraídos; `SongView` dividido; faltan `App.tsx` ≤300 y tests de merge/sync | Web | Mitigado parcial |
 | RT-012 | Tipos web/servidor divergen | Media | Medio | Medio | `packages/contracts` con Zod | Web + server | Mitigado |
 | RT-013 | Dependencia con vulnerabilidad conocida | Media | Alto | Alto | `pnpm audit --audit-level high` en CI, Dependabot y toolchain actualizado (Vite 7, Vitest 5) | Repo | Mitigado |
-| RT-014 | Firestore sin backup ni política de retención | Media | Alto | Alto | TTL operativo; falta export programado + runbook de borrado | Firestore | Mitigado parcial |
+| RT-014 | Firestore sin backup ni política de retención | Media | Alto | Alto | Export diario programado con Cloud Scheduler, retención por lifecycle y runbook de borrado | Firestore | Mitigado |
 | RT-015 | El administrador no puede revocar acceso rápidamente | Baja | Medio | Bajo | Eliminar de `#/admin`; el token dura ~1 h | Auth | Mitigado parcial |
 | RT-016 | Análisis de audio de usuarios consume CPU/memoria y afecta a otros | Media | Medio | Medio | `max_instance_count=1`, rate limit, cuotas por usuario | Server / analyzer | Aceptado |
 | RT-017 | El fallo del analyzer deja la app “viva” pero inutilizable | Media | Medio | Medio | `/api/health` muestra `analyzer: down`; reintentos | Server | Mitigado |
@@ -30,6 +30,7 @@ Escala: probabilidad e impacto `Baja / Media / Alta`; nivel = combinación cuali
 2. **RT-012 (contratos):** bajo coste de arreglo y alto retorno; reduce bugs de integración.
 3. **RT-001/RT-002 (jobs y escalado):** mitigados en la instancia online con Firestore y Cloud Run
    Jobs; el API escala y el analyzer mantiene una instancia por coste.
-4. **RT-014 (backups/retención):** bloqueante antes de invitar a más gente. RT-010 (privacidad) ya está mitigado.
+4. **RT-014 (backups/retención):** mitigado con export diario programado, retención por lifecycle
+   y runbook en `docs/OPERATIONS.md`. RT-010 (privacidad) ya está mitigado.
 5. **RT-009 (state):** mitigado con backend GCS por defecto, versionado y pasos de rollback en
    `docs/OPERATIONS.md`.

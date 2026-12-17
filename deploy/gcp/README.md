@@ -260,15 +260,19 @@ Do not commit `terraform.tfstate`, `terraform.tfvars` or `backend.tf`; all are i
 
 ## Firestore backup
 
-The stack does not schedule backups. Export the database before risky changes and keep the
-exports in a bucket with a lifecycle/retention policy:
+Terraform schedules a daily export at 03:00 UTC with Cloud Scheduler to
+`gs://<project_id>-<name_prefix>-backup/<name_prefix>` using a dedicated service account.
+The bucket lifecycle deletes backup objects after `firestore_backup_retention_days` (default
+30). The bucket name and account are available as `firestore_backup_bucket` and
+`firestore_backup_service_account` Terraform outputs.
+
+For an additional export before risky changes:
 
 ```bash
-./backup-firestore.sh gs://your-backup-bucket/chordifree/$(date -u +%Y-%m-%dT%H-%M-%SZ)
+./backup-firestore.sh gs://$(terraform output -raw firestore_backup_bucket)/chordifree/$(date -u +%Y-%m-%dT%H-%M-%SZ)
 ```
 
-This requires the Firestore import/export permissions and write access to the bucket. Restore
-with `gcloud firestore import` from the same prefix.
+Restore with `gcloud firestore import` from the prefix that contains the export.
 
 ## Monitoring and traces
 
