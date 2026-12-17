@@ -31,12 +31,16 @@ function renderPanel(overrides: Partial<Parameters<typeof StemsPanel>[0]> = {}) 
     mixActive: false,
     mixBusy: false,
     gains: {},
+    muted: {},
+    solo: null,
     canUninstall: false,
     uninstalling: false,
     onSeparate: vi.fn(),
     onCancel: vi.fn(),
     onToggleMix: vi.fn(),
     onGainChange: vi.fn(),
+    onMuteChange: vi.fn(),
+    onSoloChange: vi.fn(),
     onDownloadStem: vi.fn(),
     onDownloadMidi: vi.fn(),
     onRetry: vi.fn(),
@@ -100,6 +104,47 @@ describe('StemsPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Descargar Voz' }));
     expect(props.onDownloadStem).toHaveBeenCalledWith('vocals');
+  });
+
+  it('solos and mutes individual stems', () => {
+    const props = renderPanel({ job: done, mixActive: true });
+
+    const soloVocals = screen.getByRole('button', { name: 'Solo Voz' });
+    fireEvent.click(soloVocals);
+    expect(props.onSoloChange).toHaveBeenCalledWith('vocals');
+
+    const muteInstrumental = screen.getByRole('button', { name: 'Silenciar Instrumental' });
+    fireEvent.click(muteInstrumental);
+    expect(props.onMuteChange).toHaveBeenCalledWith('instrumental', true);
+  });
+
+  it('reflects the active solo and mute state', () => {
+    const props = renderPanel({
+      job: done,
+      mixActive: true,
+      muted: { instrumental: true },
+      solo: 'vocals',
+    });
+
+    expect(screen.getByRole('button', { name: 'Solo Voz' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Silenciar Instrumental' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Solo Voz' }));
+    expect(props.onSoloChange).toHaveBeenCalledWith(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Silenciar Instrumental' }));
+    expect(props.onMuteChange).toHaveBeenCalledWith('instrumental', false);
+  });
+
+  it('downloads the current mix when pressing the download button', () => {
+    const onDownloadMix = vi.fn();
+    renderPanel({ job: done, mixActive: true, onDownloadMix });
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar mezcla' }));
+    expect(onDownloadMix).toHaveBeenCalledTimes(1);
   });
 
   it('switches between the original and the mix', () => {

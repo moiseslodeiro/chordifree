@@ -92,6 +92,18 @@ afterEach(() => {
 });
 
 describe('App', () => {
+  it('offers a skip link to the main content', () => {
+    stubApi();
+    render(<App />);
+
+    expect(screen.getByRole('link', { name: 'Saltar al contenido' })).toHaveAttribute(
+      'href',
+      '#main-content',
+    );
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
+  });
+
   it('shows the update notice on desktop', async () => {
     stubApi();
     const openExternal = vi.fn();

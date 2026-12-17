@@ -34,6 +34,9 @@ export interface SongToolsColumnProps {
   mixActive: boolean;
   stemMix: StemMix | null;
   stemGains: Record<string, number>;
+  effectiveStemGains: Record<string, number>;
+  stemMuted: Record<string, boolean>;
+  stemSolo: string | null;
   adapter: PlayerAdapter | null;
   rate: number;
   onRateChange: (value: number) => void;
@@ -43,10 +46,14 @@ export interface SongToolsColumnProps {
   stemError: string | null;
   stemMidiBusy: boolean;
   mixBusy: boolean;
+  mixDownloading: boolean;
   uninstalling: boolean;
   onToggleMix: (active: boolean) => void;
   onStemGainChange: (stem: string, value: number) => void;
+  onStemMuteChange: (stem: string, muted: boolean) => void;
+  onStemSoloChange: (stem: string | null) => void;
   onDownloadStem: (stem: string) => void;
+  onDownloadMix: () => void;
   onDownloadStemMidi: () => void;
   onUninstallStems: () => void;
   onOpenStems: () => void;
@@ -83,6 +90,9 @@ export function SongToolsColumn({
   mixActive,
   stemMix,
   stemGains,
+  effectiveStemGains,
+  stemMuted,
+  stemSolo,
   adapter,
   rate,
   onRateChange,
@@ -92,10 +102,14 @@ export function SongToolsColumn({
   stemError,
   stemMidiBusy,
   mixBusy,
+  mixDownloading,
   uninstalling,
   onToggleMix,
   onStemGainChange,
+  onStemMuteChange,
+  onStemSoloChange,
   onDownloadStem,
+  onDownloadMix,
   onDownloadStemMidi,
   onUninstallStems,
   onOpenStems,
@@ -142,7 +156,7 @@ export function SongToolsColumn({
             karaoke={karaoke}
             overrideUrl={null}
             mix={mixActive ? stemMix : null}
-            stemGains={stemGains}
+            stemGains={effectiveStemGains}
             onAdapter={onAdapter}
             onPlaybackError={onPlaybackError}
           />
@@ -174,14 +188,20 @@ export function SongToolsColumn({
               midiBusy={stemMidiBusy}
               mixActive={mixActive}
               mixBusy={mixBusy}
+              mixDownloading={mixDownloading}
               gains={stemGains}
+              muted={stemMuted}
+              solo={stemSolo}
               canUninstall={Boolean(stems.setup?.managed)}
               uninstalling={uninstalling}
               onSeparate={() => void stems.separate()}
               onCancel={() => void stems.cancel()}
               onToggleMix={onToggleMix}
               onGainChange={onStemGainChange}
+              onMuteChange={onStemMuteChange}
+              onSoloChange={onStemSoloChange}
               onDownloadStem={onDownloadStem}
+              onDownloadMix={onDownloadMix}
               onDownloadMidi={onDownloadStemMidi}
               onRetry={() => void stems.separate()}
               onUninstall={onUninstallStems}

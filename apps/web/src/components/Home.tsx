@@ -482,9 +482,14 @@ export function Home({
                     ? t('home.unavailable')
                     : t('home.checking')}
               </p>
-              <p className="mt-2 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-ink3">
-                Essentia · {analyzerVersion}
-              </p>
+              <details className="mt-2">
+                <summary className="cursor-pointer font-mono text-[0.62rem] uppercase tracking-[0.14em] text-ink3">
+                  {t('home.analyzerDetails')}
+                </summary>
+                <p className="mt-1 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-ink3">
+                  Essentia · {analyzerVersion}
+                </p>
+              </details>
               {analyzerStatus === 'down' ? (
                 <a
                   className="mt-2 inline-block text-xs text-accent underline decoration-line-strong underline-offset-4"

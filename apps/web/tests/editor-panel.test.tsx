@@ -101,6 +101,19 @@ describe('EditorPanel', () => {
     expect(mergeButtons[1]).toBeDisabled();
   });
 
+  it('resizes segments from the timeline and undoes the change', () => {
+    renderEditor();
+    const handle = screen.getByTestId('segment-boundary-1');
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+
+    const endInputs = screen.getAllByLabelText(/Fin/);
+    expect((endInputs[0] as HTMLInputElement).value).toBe('4.25');
+    expect((endInputs[1] as HTMLInputElement).value).toBe('8.00');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
+    expect((screen.getAllByLabelText(/Fin/)[0] as HTMLInputElement).value).toBe('4.00');
+  });
+
   it('undoes and redoes changes', () => {
     renderEditor();
     const field = screen.getAllByLabelText('Acorde del segmento')[0]!;

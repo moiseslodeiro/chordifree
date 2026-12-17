@@ -7,9 +7,13 @@ import {
   type PracticeSession,
 } from '../storage/practice';
 
+type PracticePatch =
+  | Partial<PracticeSession>
+  | ((current: PracticeSession) => Partial<PracticeSession>);
+
 interface PracticeSessionState {
   practice: PracticeSession;
-  updatePractice: (patch: Partial<PracticeSession>) => void;
+  updatePractice: (patch: PracticePatch) => void;
 }
 
 /**
@@ -37,8 +41,10 @@ export function usePracticeSession(songId: string): PracticeSessionState {
   }, [songId, storage]);
 
   const updatePractice = useCallback(
-    (patch: Partial<PracticeSession>) => {
-      const next = normalizePractice({ ...practiceRef.current, ...patch });
+    (patch: PracticePatch) => {
+      const current = practiceRef.current;
+      const resolved = typeof patch === 'function' ? patch(current) : patch;
+      const next = normalizePractice({ ...current, ...resolved });
       practiceRef.current = next;
       setPractice(next);
       try {

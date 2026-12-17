@@ -1,3 +1,69 @@
+# Chordifree 0.6.0
+
+Practice shortcuts, a stem mixer that remembers its settings and exports a WAV mix, direct
+timeline editing, cloud-synced preferences and more reliable analyses.
+
+## Highlights
+
+- **Practice shortcuts**: `Space` plays or pauses (respecting the A-B loop), arrows seek five
+  seconds, `Shift` + arrows move between bars, `[` and `]` mark A/B on the current bar, `R`
+  repeats the bar, `L` toggles the loop, `M` toggles the metronome, `Home` returns to the start
+  and `?` opens the shortcut list from the transport.
+- **Resume and persistence**: the metronome, loop range and the last playback position are
+  remembered per song; the position resumes on the next visit. The stem mixer remembers volume,
+  mute and solo per song too.
+- **Direct timeline editing**: in edit mode a proportional timeline shows every segment. Drag a
+  divider or nudge it with the arrow keys; one drag is one undo step.
+- **Stem mixer and export**: solo and mute any stem while the mix plays, and download the current
+  mix as a stereo 16-bit WAV file rendered on the device.
+- **Cloud preferences**: presentation preferences (notation, transpose, chord reduction,
+  instrument, grid view, theme and language) sync with the cloud library and merge on conflicts.
+- **Reanalysis and resilience**: reanalysis shows progress and can be cancelled from the song
+  header; polling retries transient network or server failures before failing.
+- **Accessibility details**: skip-to-content link, reduced-motion support, an analyze action in
+  the empty library, and analyzer engine details tucked into a technical disclosure.
+
+## Upgrade notes
+
+- No data migration is needed: existing songs, setlists, analysis jobs and caches keep working.
+- Cloud preferences are stored on the account library document; older clients keep working and
+  simply omit the field until they update.
+- No new runtime dependencies.
+
+## Web
+
+The public build at <https://moiseslodeiro.github.io/chordifree/> remains local-only.
+Online mode is available when the API and Google OAuth are configured.
+
+## Desktop
+
+The installers are built from the tagged commit. They bundle the local analyzer, ffmpeg and the
+ONNX models; the stems plugin is not bundled, see `docs/STEMS_PLUGIN.md`.
+
+### Windows
+
+- Download `chordifree-0.6.0-setup.exe`.
+- Verify `SHA256SUMS.txt` before running it.
+- SmartScreen: **More info → Run anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/WINDOWS_INSTALL.md>
+
+### macOS
+
+- Apple Silicon: `chordifree-0.6.0-arm64.dmg`
+- Verify `SHA256SUMS.txt` before opening it.
+- The app is ad-hoc signed, not notarized. If Gatekeeper blocks it, open **System
+  Settings → Privacy & Security → Open Anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/MACOS_INSTALL.md>
+
+### Linux
+
+- `chordifree-0.6.0-x86_64.AppImage` or `chordifree-0.6.0-amd64.deb`
+- Verify `SHA256SUMS.txt` before installing it.
+- The AppImage may need FUSE (`libfuse2` or `libfuse2t64`); the `.deb` installs with `apt`.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/LINUX_INSTALL.md>
+
+Code signing, notarization and automatic installation of updates are not available yet.
+
 # Chordifree 0.5.5
 
 Sticky transport, a quieter and more accessible session sheet, chord reduction that keeps
