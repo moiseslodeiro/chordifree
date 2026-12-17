@@ -96,8 +96,10 @@ flowchart LR
   CB[Cloud Build] -.-> AR
 ```
 
-- Cloud Run escala a cero y usa `max_instance_count = 1` en el servidor porque los jobs y el
-  audio temporal viven en memoria.
+- Cloud Run escala a cero. El API puede escalar hasta `server_max_instances` (por defecto 2):
+  los jobs, las subidas y las bibliotecas viven en Firestore y la caché temporal de audio se
+  prepara bajo demanda en cualquier instancia. El analyzer se limita a una instancia para
+  acotar CPU y memoria.
 - El analizador es privado: solo la service account del servidor tiene `roles/run.invoker`.
 - No hay load balancer ni IAP; el servidor es público a nivel de red y aplica la allowlist en
   Express.
@@ -169,8 +171,8 @@ flowchart LR
 |---|---|
 | Coste | Cloud Run scale-to-zero, Firestore free tier, sin LB/IAP. |
 | Seguridad | Token verificado en servidor, allowlist, CSP estricta, mismo origen, analyzer privado. |
-| Escalabilidad | Limitada por el estado en memoria del servidor y `max_instance_count=1`. |
-| Disponibilidad | Cold starts de Cloud Run; los jobs se pierden al reiniciar. |
+| Escalabilidad | El API escala horizontalmente con estado en Firestore; el analyzer y los stems quedan acotados a una instancia. |
+| Disponibilidad | Cold starts de Cloud Run; en online los jobs viven en Firestore y sobreviven a reinicios; en local la cola es en memoria. |
 | Mantenibilidad | Buenas fronteras de servidor/dominio; `App.tsx` es el principal punto de deuda. |
 | Observabilidad | `/api/health`, logs de Cloud Run y errores estructurados; sin métricas/tracing. |
 | Privacidad | Local por defecto; online con Google y Firestore del propio proyecto. |

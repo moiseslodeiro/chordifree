@@ -43,7 +43,7 @@
 | RNF-007 | Rendimiento | Limitar análisis por IP | 60/hora por defecto | Implementado |
 | RNF-008 | Disponibilidad | El fallo del analyzer no debe tumbar `/api/health` | Health devuelve 200 con `analyzer: down` | Implementado |
 | RNF-009 | Disponibilidad | Los jobs no se pierden en un reinicio | Firestore + Cloud Run Jobs | Implementado (online) |
-| RNF-010 | Escalabilidad | Soportar más de una instancia del servidor | Estado compartido | **Pendiente** |
+| RNF-010 | Escalabilidad | Soportar más de una instancia del servidor | Estado compartido | Implementado (online) |
 | RNF-011 | Mantenibilidad | Tipos de API compartidos entre web y servidor | `packages/contracts` | Implementado |
 | RNF-012 | Mantenibilidad | `App.tsx` dividido por features/páginas | ≤ 300 líneas por archivo de página | **Parcial**: `App.tsx` 427 líneas; `SongView` ya dividido |
 | RNF-013 | Mantenibilidad | Tests de servidor, web, analyzer y E2E | CI de servidor, web, analyzer y E2E | Implementado |

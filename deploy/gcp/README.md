@@ -105,6 +105,11 @@ admin_emails       = ["you@example.com"]
 `admin_emails` bootstraps the administrators. Administrators are always allowed and can open
 `#/admin` to add or remove other accounts.
 
+`server_max_instances` (default `2`) caps how many Cloud Run instances serve the API. Jobs,
+uploads and libraries live in Firestore and the temporary audio cache is prepared on demand by
+whichever instance streams it, so raising the limit only adds capacity. The analyzer stays at
+one instance to bound CPU and memory; the daily per-user analysis quota limits load.
+
 ## 3. Deploy
 
 ```bash

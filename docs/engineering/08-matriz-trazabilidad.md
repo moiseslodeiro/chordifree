@@ -38,7 +38,7 @@ Cada fila cruza un requerimiento con los casos de uso que lo cubren. `x` = cubie
 | RNF-007 | P | P | P | | | | | | | | | P | | | | Parcial |
 | RNF-008 | | | | | | | | | | | | | | x | | Completa |
 | RNF-009 | | | | | | | | | | | | | | | | **Sin cubrir** |
-| RNF-010 | | | | | | | | | | | | | | | | **Sin cubrir** |
+| RNF-010 | | | | | | | | | | | | | | x | | Completa |
 | RNF-011 | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | Completa |
 | RNF-012 | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | Parcial |
 | RNF-013 | x | x | x | x | x | x | x | x | x | x | x | x | x | x | | Completa |
@@ -67,12 +67,13 @@ Cada fila cruza un requerimiento con los casos de uso que lo cubren. `x` = cubie
 | CU-011 | RF-014, RNF-002, RNF-004, RNF-007, RNF-013, RNF-016, RNF-020 |
 | CU-012 | RF-015, RNF-002, RNF-004, RNF-007, RNF-013, RNF-014, RNF-016, RNF-020 |
 | CU-013 | RF-008, RNF-002, RNF-004, RNF-014, RNF-016, RNF-020 |
-| CU-014 | RF-016, RF-017, RF-018, RF-019, RF-020, RNF-003, RNF-004, RNF-005, RNF-008, RNF-013, RNF-016, RNF-018, RNF-020 |
+| CU-014 | RF-016, RF-017, RF-018, RF-019, RF-020, RNF-003, RNF-004, RNF-005, RNF-008, RNF-010, RNF-013, RNF-016, RNF-018, RNF-020 |
 | CU-015 | RF-021, RNF-015, RNF-002, RNF-004, RNF-016 |
 
 ## Huecos principales
 
-1. **RNF-009 / RNF-010:** la persistencia de jobs y el escalado horizontal no existen.
+1. **En local**, la cola de jobs y el audio temporal siguen en memoria por diseño; en online
+   persisten en Firestore y el API escala (RNF-009 / RNF-010).
 2. **RNF-011 / RNF-012:** contratos compartidos y división de `App.tsx`.
 3. **RNF-017 / RNF-018:** falta completar métricas/trazas; el backend remoto de Terraform ya
    está activo por defecto (`deploy/gcp/bootstrap-state.sh`).
