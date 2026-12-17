@@ -136,7 +136,7 @@ describe('reduceChordSegments', () => {
     expect(reduceChordSegments([], beats)).toEqual([]);
   });
 
-  it('in maximum mode leaves one chord per bar', () => {
+  it('in maximum mode keeps the dominant chord at its original span in each bar', () => {
     const result = reduceChordSegments(
       [segment(0, 2, 'C'), segment(2, 4, 'G'), segment(4, 6, 'Am'), segment(6, 8, 'F')],
       beats,
@@ -144,19 +144,22 @@ describe('reduceChordSegments', () => {
     );
 
     expect(result.map((item) => [item.start, item.end, item.chord?.root])).toEqual([
-      [0, 4, 0],
-      [4, 8, 9],
+      [0, 2, 0],
+      [4, 6, 9],
     ]);
   });
 
-  it('in maximum mode merges consecutive bars with the same chord', () => {
+  it('in maximum mode keeps the same chord in separate bars at its original spans', () => {
     const result = reduceChordSegments(
       [segment(0, 2, 'C'), segment(2, 4, 'G'), segment(4, 6, 'C')],
       beats,
       'max',
     );
 
-    expect(result.map((item) => [item.start, item.end, item.chord?.root])).toEqual([[0, 6, 0]]);
+    expect(result.map((item) => [item.start, item.end, item.chord?.root])).toEqual([
+      [0, 2, 0],
+      [4, 6, 0],
+    ]);
   });
 
   it('in maximum mode respects time signatures other than 4/4', () => {
@@ -174,8 +177,21 @@ describe('reduceChordSegments', () => {
     );
 
     expect(result.map((item) => [item.start, item.end, item.chord?.root])).toEqual([
-      [0, 3, 0],
-      [3, 6, 5],
+      [0, 1.5, 0],
+      [3, 4.5, 5],
+    ]);
+  });
+
+  it('in maximum mode does not bridge a passing chord between equal chords', () => {
+    const result = reduceChordSegments(
+      [segment(5.5, 6, 'Abm'), segment(6, 6.5, 'C'), segment(6.5, 8, 'Abm')],
+      [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      'max',
+    );
+
+    expect(result.map((item) => [item.start, item.end, item.chord?.root])).toEqual([
+      [5.5, 6, 8],
+      [6.5, 8, 8],
     ]);
   });
 
