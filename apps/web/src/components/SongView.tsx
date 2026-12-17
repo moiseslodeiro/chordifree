@@ -76,6 +76,7 @@ interface SongViewProps {
   onAddToSetlist: (setlistId: string) => void;
   onCreateSetlistWithSong: (name: string) => void;
   onReanalyze: () => void;
+  onCancelReanalyze?: () => void;
   reanalyzing: boolean;
   reanalyzeProgress: number | null;
   onBack: () => void;
@@ -112,6 +113,7 @@ export function SongView({
   onAddToSetlist,
   onCreateSetlistWithSong,
   onReanalyze,
+  onCancelReanalyze,
   reanalyzing,
   reanalyzeProgress,
   onBack,
@@ -832,6 +834,7 @@ export function SongView({
         onExportMidi={exportMidiFile}
         onExportChordPro={exportChordProFile}
         onReanalyze={onReanalyze}
+        onCancelReanalyze={onCancelReanalyze ?? (() => undefined)}
         onSave={onSave}
       />
 

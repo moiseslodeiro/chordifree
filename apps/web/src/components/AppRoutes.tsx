@@ -62,6 +62,7 @@ interface AppRoutesProps {
   onAddToSetlist: (setlistId: string, song: Song) => void;
   onCreateSetlistWithSong: (name: string, song: Song) => void;
   onReanalyze: (song: Song) => void;
+  onCancelReanalyze: () => void;
   onPreferences: (patch: Partial<Preferences>) => void;
   collabShare: CollabShare | null;
   collabLoading: boolean;
@@ -112,6 +113,7 @@ export function AppRoutes({
   onAddToSetlist,
   onCreateSetlistWithSong,
   onReanalyze,
+  onCancelReanalyze,
   onPreferences,
   collabShare,
   collabLoading,
@@ -237,6 +239,7 @@ export function AppRoutes({
         onAddToSetlist={(setlistId) => onAddToSetlist(setlistId, song)}
         onCreateSetlistWithSong={(name) => onCreateSetlistWithSong(name, song)}
         onReanalyze={() => onReanalyze(song)}
+        onCancelReanalyze={onCancelReanalyze}
         reanalyzing={reanalyzingId === song.id}
         reanalyzeProgress={reanalyzingId === song.id ? reanalyzeProgress : null}
         onBack={() => onNavigate({ name: 'home' })}

@@ -177,6 +177,7 @@ export default function App() {
   const {
     reanalyzingId,
     reanalyzeProgress,
+    cancelReanalyze,
     saveSong,
     deleteSong,
     exportLibrary,
@@ -398,6 +399,7 @@ export default function App() {
           onAddToSetlist={addCurrentSongToSetlist}
           onCreateSetlistWithSong={createSetlistWithSong}
           onReanalyze={(target) => void reanalyzeSong(target)}
+          onCancelReanalyze={cancelReanalyze}
           onPreferences={updatePreferences}
           collabShare={collab.share}
           collabLoading={collab.loading}
