@@ -217,6 +217,34 @@ export function audioCacheDirectory(tempDir: string): string {
   return join(tempDir, 'audio-cache');
 }
 
+interface CacheFile {
+  path: string;
+  mtimeMs: number;
+}
+
+async function inspectCacheEntry(
+  directory: string,
+  entry: { isFile(): boolean; name: string },
+  ttlMs: number,
+  now: () => number,
+): Promise<{ removed: boolean; file?: CacheFile }> {
+  if (!entry.isFile()) return { removed: false };
+  const videoId = entry.name.split('.')[0] ?? '';
+  if (!isVideoId(videoId)) return { removed: false };
+  const path = join(directory, entry.name);
+  try {
+    const info = await stat(path);
+    if (ttlMs > 0 && now() - info.mtimeMs > ttlMs) {
+      await rm(path, { force: true });
+      return { removed: true };
+    }
+    return { removed: false, file: { path, mtimeMs: info.mtimeMs } };
+  } catch {
+    // The file may have disappeared between reading and deleting.
+    return { removed: false };
+  }
+}
+
 /** Removes expired audio files and trims the cache to `maxEntries`. */
 export async function sweepAudioCache(
   directory: string,
@@ -232,23 +260,11 @@ export async function sweepAudioCache(
   }
 
   let removed = 0;
-  const files: Array<{ path: string; mtimeMs: number }> = [];
+  const files: CacheFile[] = [];
   for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const videoId = entry.name.split('.')[0] ?? '';
-    if (!isVideoId(videoId)) continue;
-    const path = join(directory, entry.name);
-    try {
-      const info = await stat(path);
-      if (ttlMs > 0 && now() - info.mtimeMs > ttlMs) {
-        await rm(path, { force: true });
-        removed += 1;
-      } else {
-        files.push({ path, mtimeMs: info.mtimeMs });
-      }
-    } catch {
-      // The file may have disappeared between reading and deleting.
-    }
+    const result = await inspectCacheEntry(directory, entry, ttlMs, now);
+    if (result.removed) removed += 1;
+    else if (result.file) files.push(result.file);
   }
 
   files.sort((a, b) => a.mtimeMs - b.mtimeMs);

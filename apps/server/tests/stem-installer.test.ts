@@ -27,28 +27,43 @@ function fakeRunner(options: { python?: boolean; onPip?: () => void } = {}): {
   calls: Array<{ command: string; args: string[] }>;
 } {
   const calls: Array<{ command: string; args: string[] }> = [];
+
+  const pythonVersion = (): CommandResult =>
+    options.python === false
+      ? { code: 127, output: 'not found' }
+      : { code: 0, output: '3.12.3\n' };
+
+  const createVenv = async (args: string[]): Promise<CommandResult> => {
+    const venv = args[args.length - 1]!;
+    await mkdir(join(venv, 'bin'), { recursive: true });
+    await writeFile(join(venv, 'bin', 'python'), '#!/bin/sh\n');
+    return { code: 0, output: '' };
+  };
+
+  const pipInstall = (opts?: CommandOptions): CommandResult => {
+    options.onPip?.();
+    const emit = opts?.onLine;
+    if (emit) {
+      for (const line of [
+        'Collecting torch',
+        'Downloading torch-2.15.0-cpu.whl',
+        'Installing collected packages: torch, demucs',
+        'Successfully installed demucs-4.1.0 torch-2.15.0',
+      ]) {
+        emit(line);
+      }
+    }
+    if (opts?.signal?.aborted) return { code: 130, output: 'cancelled' };
+    return { code: 0, output: 'Successfully installed' };
+  };
+
   const run: CommandRunner = async (command, args, opts?: CommandOptions) => {
     calls.push({ command, args });
     if (args.includes('-c') && args.some((arg) => arg.includes('version_info'))) {
-      return options.python === false
-        ? { code: 127, output: 'not found' }
-        : { code: 0, output: '3.12.3\n' };
+      return pythonVersion();
     }
-    if (args.includes('venv')) {
-      const venv = args[args.length - 1]!;
-      await mkdir(join(venv, 'bin'), { recursive: true });
-      await writeFile(join(venv, 'bin', 'python'), '#!/bin/sh\n');
-      return { code: 0, output: '' };
-    }
-    if (args.includes('install')) {
-      options.onPip?.();
-      opts?.onLine?.('Collecting torch');
-      opts?.onLine?.('Downloading torch-2.15.0-cpu.whl');
-      opts?.onLine?.('Installing collected packages: torch, demucs');
-      opts?.onLine?.('Successfully installed demucs-4.1.0 torch-2.15.0');
-      if (opts?.signal?.aborted) return { code: 130, output: 'cancelled' };
-      return { code: 0, output: 'Successfully installed' };
-    }
+    if (args.includes('venv')) return createVenv(args);
+    if (args.includes('install')) return pipInstall(opts);
     if (args.some((arg) => arg.includes('import torch'))) {
       return { code: 0, output: 'ok\n' };
     }

@@ -128,34 +128,49 @@ export function createLyricsClient(
     return parsed.success ? parsed.data : [];
   }
 
+  function normalizedDuration(duration?: number): number | undefined {
+    if (!duration || !Number.isFinite(duration) || duration < 1 || duration > 3600) return undefined;
+    return Math.round(duration);
+  }
+
+  async function findExact(
+    track: string,
+    performer: string | undefined,
+    duration: number | undefined,
+  ): Promise<LyricsResult | null> {
+    if (!performer) return null;
+    const exact = new URLSearchParams({ track_name: track, artist_name: performer });
+    if (duration) exact.set('duration', String(duration));
+    const record = await getBySignature(exact);
+    return record ? toResult(record) : null;
+  }
+
+  async function findSearch(
+    track: string,
+    performer: string | undefined,
+    duration: number | undefined,
+  ): Promise<LyricsResult | null> {
+    const params = performer
+      ? new URLSearchParams({ track_name: track, artist_name: performer })
+      : new URLSearchParams({ q: track });
+    const records = await search(params);
+    const best = pickBest(records, duration);
+    return best ? toResult(best) : null;
+  }
+
   return {
     async find({ title, artist, duration }: LyricsQuery): Promise<LyricsResult> {
       const track = title.trim();
-      const performer = artist?.trim();
       if (!track) throw new ApiError('LYRICS_NOT_FOUND', 'No lyrics found for this song');
-      const safeDuration =
-        duration && Number.isFinite(duration) && duration >= 1 && duration <= 3600
-          ? Math.round(duration)
-          : undefined;
+      const performer = artist?.trim();
+      const safeDuration = normalizedDuration(duration);
 
-      if (performer) {
-        const exact = new URLSearchParams({ track_name: track, artist_name: performer });
-        if (safeDuration) exact.set('duration', String(safeDuration));
-        const record = await getBySignature(exact);
-        if (record) {
-          const result = toResult(record);
-          if (result) return result;
-        }
-      }
+      const exact = await findExact(track, performer, safeDuration);
+      if (exact) return exact;
 
-      const params = performer
-        ? new URLSearchParams({ track_name: track, artist_name: performer })
-        : new URLSearchParams({ q: track });
-      const records = await search(params);
-      const best = pickBest(records, safeDuration);
-      const result = best ? toResult(best) : null;
-      if (!result) throw new ApiError('LYRICS_NOT_FOUND', 'No lyrics found for this song');
-      return result;
+      const fallback = await findSearch(track, performer, safeDuration);
+      if (!fallback) throw new ApiError('LYRICS_NOT_FOUND', 'No lyrics found for this song');
+      return fallback;
     },
   };
 }
