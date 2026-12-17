@@ -46,6 +46,7 @@ interface AppRoutesProps {
   onDismissNotice: () => void;
   onNavigate: (route: Route) => void;
   onAnalyzed: (song: Song, audioUrl: string | null) => void;
+  onQueueAnalyzed?: (song: Song) => void;
   onImport: (file: File) => void;
   onExport: () => void;
   onClearCache: () => void;
@@ -97,6 +98,7 @@ export function AppRoutes({
   onDismissNotice,
   onNavigate,
   onAnalyzed,
+  onQueueAnalyzed,
   onImport,
   onExport,
   onClearCache,
@@ -146,6 +148,7 @@ export function AppRoutes({
         notice={notice}
         onDismissNotice={onDismissNotice}
         onAnalyzed={onAnalyzed}
+        onQueueAnalyzed={onQueueAnalyzed}
         youtubeMode={features?.features.youtube ?? 'direct'}
       />
     );

@@ -69,6 +69,18 @@ export default function App() {
     setSongs(library.list());
   }, [library]);
 
+  const saveQueuedSong = useCallback(
+    (target: Song) => {
+      try {
+        library.save(target);
+        refreshLibrary();
+      } catch {
+        setNotice({ message: t('app.saveFailed'), tone: 'warning' });
+      }
+    },
+    [library, refreshLibrary, t],
+  );
+
   const recordOpen = useCallback(
     (songId: string) => {
       setHistory((previous) => {
@@ -385,6 +397,7 @@ export default function App() {
           onDismissNotice={() => setNotice(null)}
           onNavigate={navigate}
           onAnalyzed={openSong}
+          onQueueAnalyzed={saveQueuedSong}
           onImport={(file) => void importLibrary(file)}
           onExport={exportLibrary}
           onClearCache={clearAnalysisCache}

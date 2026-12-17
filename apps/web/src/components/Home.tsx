@@ -5,13 +5,15 @@ import {
   ApiClientError,
   createUploadAnalysis,
   createYoutubeAnalysis,
+  pollAnalysis,
   searchYoutube,
   sha256File,
 } from '../lib/api';
 import { isDesktopApp } from '../lib/platform';
 import { useAnalysisRunner } from '../lib/useAnalysis';
 import { createDemoSong, DEMO_AUDIO_URL } from '../demo';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
+import { localizeApiError } from '../i18n/errors';
 import { isYoutubeRadio, videoIdFromUrl } from '../lib/youtube';
 import { AnalysisCache } from '../storage/library';
 import type { StorageLike } from '../storage/keys';
@@ -31,6 +33,8 @@ interface HomeProps {
   notice: AppNotice | null;
   onDismissNotice: () => void;
   onAnalyzed: (song: Song, audioUrl: string | null) => void;
+  /** Saves a song from the batch queue without leaving the home screen. */
+  onQueueAnalyzed?: (song: Song) => void;
   youtubeMode?: 'direct' | 'extractor' | 'hosted';
 }
 
@@ -38,6 +42,22 @@ interface Problem {
   code: string;
   message: string;
 }
+
+type QueueStatus = 'pending' | 'running' | 'done' | 'error';
+
+interface QueueItem {
+  id: string;
+  url: string;
+  status: QueueStatus;
+  error?: string;
+}
+
+const QUEUE_STATUS_LABEL: Record<QueueStatus, MessageKey> = {
+  pending: 'home.queuePending',
+  running: 'home.queueRunning',
+  done: 'home.queueDone',
+  error: 'home.queueError',
+};
 
 function extensionOf(name: string): string {
   const index = name.lastIndexOf('.');
@@ -59,6 +79,7 @@ export function Home({
   notice,
   onDismissNotice,
   onAnalyzed,
+  onQueueAnalyzed,
   youtubeMode = 'direct',
 }: HomeProps) {
   const t = useT();
@@ -73,10 +94,156 @@ export function Home({
   const [results, setResults] = useState<YoutubeSearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+  const [batchInput, setBatchInput] = useState('');
+  const [batchProblem, setBatchProblem] = useState<'invalid' | 'empty' | null>(null);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [queueRunning, setQueueRunning] = useState(false);
+  const queueRef = useRef<QueueItem[]>([]);
+  const queueProcessing = useRef(false);
+  const queueAbortRef = useRef<AbortController | null>(null);
   const retryRef = useRef<(() => void) | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => () => searchAbortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      searchAbortRef.current?.abort();
+      queueAbortRef.current?.abort();
+    },
+    [],
+  );
+
+  const applyQueue = (updater: (items: QueueItem[]) => QueueItem[]) => {
+    const next = updater(queueRef.current);
+    queueRef.current = next;
+    setQueue(next);
+  };
+
+  const processQueue = async () => {
+    if (queueProcessing.current) return;
+    queueProcessing.current = true;
+    setQueueRunning(true);
+    const controller = new AbortController();
+    queueAbortRef.current = controller;
+    try {
+      for (;;) {
+        if (controller.signal.aborted) break;
+        const next = queueRef.current.find((item) => item.status === 'pending');
+        if (!next) break;
+        const itemId = next.id;
+        applyQueue((items) =>
+          items.map((item) =>
+            item.id === itemId ? { ...item, status: 'running', error: undefined } : item,
+          ),
+        );
+        try {
+          const videoId = videoIdFromUrl(next.url);
+          if (!videoId) {
+            applyQueue((items) =>
+              items.map((item) =>
+                item.id === itemId
+                  ? { ...item, status: 'error', error: t('home.invalidYoutube') }
+                  : item,
+              ),
+            );
+            continue;
+          }
+          const cacheKey = `yt:${videoId}`;
+          const cached = cache.get(cacheKey, analyzerVersion);
+          let result = cached;
+          if (!result) {
+            const created = await createYoutubeAnalysis(next.url, controller.signal);
+            result = await pollAnalysis(created.id, { signal: controller.signal });
+            cache.set(cacheKey, analyzerVersion, result);
+          }
+          onQueueAnalyzed?.(songFromResult(result, preferences));
+          applyQueue((items) =>
+            items.map((item) => (item.id === itemId ? { ...item, status: 'done' } : item)),
+          );
+        } catch (error) {
+          if (
+            controller.signal.aborted ||
+            (error instanceof DOMException && error.name === 'AbortError')
+          ) {
+            applyQueue((items) =>
+              items.map((item) => (item.id === itemId ? { ...item, status: 'pending' } : item)),
+            );
+            break;
+          }
+          const message =
+            error instanceof ApiClientError
+              ? localizeApiError(error.code, error.message)
+              : error instanceof Error
+                ? error.message
+                : t('error.unexpected');
+          applyQueue((items) =>
+            items.map((item) =>
+              item.id === itemId ? { ...item, status: 'error', error: message } : item,
+            ),
+          );
+        }
+      }
+    } finally {
+      queueProcessing.current = false;
+      setQueueRunning(false);
+      if (queueAbortRef.current === controller) queueAbortRef.current = null;
+    }
+  };
+
+  const addToQueue = () => {
+    setBatchProblem(null);
+    const lines = batchInput
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      setBatchProblem('empty');
+      return;
+    }
+    const known = new Set(
+      queueRef.current
+        .filter((item) => item.status === 'pending' || item.status === 'running')
+        .map((item) => videoIdFromUrl(item.url))
+        .filter((value): value is string => Boolean(value)),
+    );
+    const additions: QueueItem[] = [];
+    let invalid = false;
+    for (const line of lines) {
+      const videoId = videoIdFromUrl(line);
+      if (!videoId) {
+        invalid = true;
+        continue;
+      }
+      if (known.has(videoId)) continue;
+      known.add(videoId);
+      additions.push({ id: crypto.randomUUID(), url: line, status: 'pending' });
+    }
+    if (invalid) setBatchProblem('invalid');
+    if (additions.length === 0) {
+      if (!invalid) setBatchProblem('empty');
+      return;
+    }
+    queueRef.current = [...queueRef.current, ...additions];
+    setQueue(queueRef.current);
+    setBatchInput('');
+    void processQueue();
+  };
+
+  const retryQueueItem = (id: string) => {
+    applyQueue((items) =>
+      items.map((item) =>
+        item.id === id ? { ...item, status: 'pending', error: undefined } : item,
+      ),
+    );
+    void processQueue();
+  };
+
+  const removeQueueItem = (id: string) => {
+    applyQueue((items) => items.filter((item) => item.id !== id));
+  };
+
+  const cancelQueue = () => {
+    queueAbortRef.current?.abort();
+  };
 
   const busy = runner.state.phase === 'starting' || runner.state.phase === 'polling';
   const radioHint = mode === 'youtube' && isYoutubeRadio(url);
@@ -394,6 +561,117 @@ export function Home({
                       <p className="text-xs leading-relaxed text-warning">{t('home.radioHint')}</p>
                     ) : null}
                   </div>
+
+                  <details className="border-t border-line pt-5">
+                    <summary className="cursor-pointer font-mono text-[0.7rem] uppercase tracking-[0.12em] text-ink3">
+                      {t('home.queueTitle')}
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <p className="text-xs leading-relaxed text-ink3">{t('home.queueHint')}</p>
+                      <label htmlFor="youtube-batch" className="sr-only">
+                        {t('home.queueLabel')}
+                      </label>
+                      <textarea
+                        id="youtube-batch"
+                        className="field min-h-[5.5rem] font-mono text-xs"
+                        placeholder={t('home.queuePlaceholder')}
+                        value={batchInput}
+                        onChange={(event) => {
+                          setBatchInput(event.target.value);
+                          setBatchProblem(null);
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="btn min-h-0 px-3 py-1.5 text-xs"
+                          onClick={addToQueue}
+                        >
+                          {t('home.queueAdd')}
+                        </button>
+                        {queueRunning ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost min-h-0 px-3 py-1.5 text-xs"
+                            onClick={cancelQueue}
+                          >
+                            {t('progress.cancel')}
+                          </button>
+                        ) : null}
+                        {!queueRunning && queue.some((item) => item.status === 'pending') ? (
+                          <button
+                            type="button"
+                            className="btn min-h-0 px-3 py-1.5 text-xs"
+                            onClick={() => void processQueue()}
+                          >
+                            {t('home.queueResume')}
+                          </button>
+                        ) : null}
+                      </div>
+                      {batchProblem ? (
+                        <p className="text-xs text-warning" role="alert">
+                          {t(
+                            batchProblem === 'invalid'
+                              ? 'home.queueInvalid'
+                              : 'home.queueNoNew',
+                          )}
+                        </p>
+                      ) : null}
+                      {queue.length > 0 ? (
+                        <ul className="space-y-1.5" aria-label={t('home.queueAria')} aria-live="polite">
+                          {queue.map((item) => (
+                            <li
+                              key={item.id}
+                              data-testid={`queue-item-${item.id}`}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-panel-2/40 px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className="truncate font-mono text-[0.66rem] text-ink2"
+                                  title={item.url}
+                                >
+                                  {item.url}
+                                </p>
+                                {item.error ? (
+                                  <p className="mt-0.5 text-xs text-warning">{item.error}</p>
+                                ) : null}
+                              </div>
+                              <span
+                                className={`badge shrink-0 ${
+                                  item.status === 'done'
+                                    ? 'border-positive/60 text-positive'
+                                    : item.status === 'error'
+                                      ? 'border-warning/60 text-warning'
+                                      : ''
+                                }`}
+                              >
+                                {t(QUEUE_STATUS_LABEL[item.status])}
+                              </span>
+                              {item.status === 'error' ? (
+                                <button
+                                  type="button"
+                                  className="tool-chip"
+                                  onClick={() => retryQueueItem(item.id)}
+                                >
+                                  {t('home.queueRetry')}
+                                </button>
+                              ) : null}
+                              {item.status !== 'running' ? (
+                                <button
+                                  type="button"
+                                  className="tool-chip"
+                                  aria-label={t('home.queueRemove', { url: item.url })}
+                                  onClick={() => removeQueueItem(item.id)}
+                                >
+                                  {t('home.queueRemoveLabel')}
+                                </button>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  </details>
                 </div>
               ) : (
                 <div className="space-y-2">
