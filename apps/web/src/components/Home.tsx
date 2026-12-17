@@ -251,14 +251,14 @@ export function Home({
 
   const guideSteps = desktop
     ? [
-        ['01', t('home.desktopStep1Title'), t('home.desktopStep1Body')],
-        ['02', t('home.desktopStep2Title'), t('home.desktopStep2Body')],
-        ['03', t('home.desktopStep3Title'), t('home.desktopStep3Body')],
+        [t('home.desktopStep1Title'), t('home.desktopStep1Body')],
+        [t('home.desktopStep2Title'), t('home.desktopStep2Body')],
+        [t('home.desktopStep3Title'), t('home.desktopStep3Body')],
       ]
     : [
-        ['01', t('home.step1Title'), t('home.step1Body')],
-        ['02', t('home.step2Title'), t('home.step2Body')],
-        ['03', t('home.step3Title'), t('home.step3Body')],
+        [t('home.step1Title'), t('home.step1Body')],
+        [t('home.step2Title'), t('home.step2Body')],
+        [t('home.step3Title'), t('home.step3Body')],
       ];
   const showLegalNote = !desktop || mode === 'youtube';
 
@@ -377,15 +377,15 @@ export function Home({
       ) : null}
 
       <section className="grid overflow-hidden rounded-2xl border border-line bg-panel shadow-lg lg:grid-cols-[minmax(0,1.15fr)_minmax(17rem,0.55fr)]">
-        <div className="p-6 sm:p-8 lg:p-10 lg:pr-12">
+        <div className="p-5 sm:p-7 lg:p-8 lg:pr-10">
           <p className="eyebrow">{t('home.eyebrow')}</p>
-          <h1 className="display mt-3 text-4xl sm:text-5xl">{t('home.title')}</h1>
-          <p className="mt-4 max-w-[47ch] text-sm leading-relaxed text-ink2 sm:text-base">
+          <h1 className="display mt-2 text-3xl sm:text-4xl">{t('home.title')}</h1>
+          <p className="mt-3 max-w-[47ch] text-sm leading-relaxed text-ink2 sm:text-base">
             {t(desktop ? 'home.subtitleDesktop' : 'home.subtitle')}
           </p>
 
           <div hidden={busy}>
-            <div className="mt-8 flex flex-wrap border-b border-line" role="tablist">
+            <div className="mt-6 flex flex-wrap border-b border-line" role="tablist">
               {(desktop ? (['upload', 'youtube'] as const) : (['youtube', 'upload'] as const)).map(
                 (value, index, list) => (
                   <button
@@ -403,7 +403,7 @@ export function Home({
             </div>
 
             <form
-              className="mt-7 space-y-7"
+              className="mt-6 space-y-6"
               onSubmit={(event) => {
                 event.preventDefault();
                 submit();
@@ -728,7 +728,7 @@ export function Home({
         </div>
 
         <aside
-          className="flex flex-col gap-8 border-t border-line bg-panel-2/50 p-6 sm:p-8 lg:border-l lg:border-t-0 lg:p-10"
+          className="flex flex-col gap-6 border-t border-line bg-panel-2/50 p-5 sm:p-7 lg:border-l lg:border-t-0 lg:p-8"
           data-testid="home-sidebar"
         >
           {desktop ? (
@@ -808,16 +808,11 @@ export function Home({
 
           <div data-testid="home-how">
             <p className="eyebrow">{t('home.howItWorks')}</p>
-            <ol className="mt-3 space-y-3">
-              {guideSteps.map(([number, title, body]) => (
-                <li key={number} className="flex gap-3">
-                  <span className="mt-0.5 font-mono text-[0.62rem] tracking-[0.1em] text-accent">
-                    {number}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium leading-snug text-ink">{title}</span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-ink3">{body}</span>
-                  </span>
+            <ol className="mt-3 divide-y divide-line">
+              {guideSteps.map(([title, body]) => (
+                <li key={title} className="py-2 first:pt-0 last:pb-0">
+                  <span className="block text-sm font-medium leading-snug text-ink">{title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-ink3">{body}</span>
                 </li>
               ))}
             </ol>
