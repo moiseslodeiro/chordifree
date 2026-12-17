@@ -14,6 +14,18 @@ export const MAX_PITCH = 12;
 const RESUME_MIN_SECONDS = 2;
 const RESUME_END_MARGIN = 2;
 
+export interface StemMixSettings {
+  gains: Record<string, number>;
+  muted: Record<string, boolean>;
+  solo: string | null;
+}
+
+export const DEFAULT_STEM_MIX: StemMixSettings = {
+  gains: {},
+  muted: {},
+  solo: null,
+};
+
 export interface PracticeSession {
   loopA: number | null;
   loopB: number | null;
@@ -26,6 +38,8 @@ export interface PracticeSession {
   pitch: number;
   /** Last playback position, used to resume the song on the next visit. */
   position: number | null;
+  /** Per-song stem mixer state (volumes, mute and solo). */
+  stemMix: StemMixSettings;
 }
 
 export const DEFAULT_PRACTICE: PracticeSession = {
@@ -37,6 +51,7 @@ export const DEFAULT_PRACTICE: PracticeSession = {
   bpm: DEFAULT_BPM,
   pitch: 0,
   position: null,
+  stemMix: DEFAULT_STEM_MIX,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,6 +85,27 @@ function resumePosition(position: number | null, duration: number): number | nul
   return position;
 }
 
+function normalizeStemMix(value: unknown): StemMixSettings {
+  const candidate = isRecord(value) ? value : {};
+  const gains: Record<string, number> = {};
+  if (isRecord(candidate.gains)) {
+    for (const [stem, raw] of Object.entries(candidate.gains)) {
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        gains[stem] = Math.max(0, Math.min(1, raw));
+      }
+    }
+  }
+  const muted: Record<string, boolean> = {};
+  if (isRecord(candidate.muted)) {
+    for (const [stem, raw] of Object.entries(candidate.muted)) {
+      if (raw === true) muted[stem] = true;
+    }
+  }
+  const solo =
+    typeof candidate.solo === 'string' && candidate.solo.length > 0 ? candidate.solo : null;
+  return { gains, muted, solo };
+}
+
 /** Fixes inverted ranges, unsupported rates and out-of-range BPM. */
 export function normalizePractice(value: unknown): PracticeSession {
   const candidate = isRecord(value) ? value : {};
@@ -86,6 +122,7 @@ export function normalizePractice(value: unknown): PracticeSession {
     bpm: clampBpm(candidate.bpm),
     pitch: clampPitch(candidate.pitch),
     position: timeOrNull(candidate.position),
+    stemMix: normalizeStemMix(candidate.stemMix),
   };
 }
 
@@ -95,7 +132,9 @@ export function loadPractice(storage: StorageLike, songId: string): PracticeSess
     KEYS.practice(songId),
     isRecord,
   );
-  return stored ? normalizePractice(stored) : { ...DEFAULT_PRACTICE };
+  return stored
+    ? normalizePractice(stored)
+    : { ...DEFAULT_PRACTICE, stemMix: { gains: {}, muted: {}, solo: null } };
 }
 
 export function savePractice(

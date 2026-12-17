@@ -3,6 +3,7 @@ import { createMemoryStorage, KEYS } from '../src/storage/keys';
 import {
   DEFAULT_BPM,
   DEFAULT_PRACTICE,
+  DEFAULT_STEM_MIX,
   loadPractice,
   normalizePractice,
   removePractice,
@@ -27,6 +28,7 @@ describe('persisted practice', () => {
       bpm: 120,
       pitch: 0,
       position: null,
+      stemMix: DEFAULT_STEM_MIX,
     });
     savePractice(storage, 'song-2', {
       loopA: 0,
@@ -37,6 +39,7 @@ describe('persisted practice', () => {
       bpm: 80,
       pitch: 0,
       position: null,
+      stemMix: DEFAULT_STEM_MIX,
     });
 
     expect(loadPractice(storage, 'song-1')).toEqual({
@@ -48,6 +51,7 @@ describe('persisted practice', () => {
       bpm: 120,
       pitch: 0,
       position: null,
+      stemMix: DEFAULT_STEM_MIX,
     });
     expect(loadPractice(storage, 'song-2')).toEqual({
       loopA: 0,
@@ -58,6 +62,7 @@ describe('persisted practice', () => {
       bpm: 80,
       pitch: 0,
       position: null,
+      stemMix: DEFAULT_STEM_MIX,
     });
   });
 
@@ -80,6 +85,7 @@ describe('persisted practice', () => {
       bpm: 240,
       pitch: 0,
       position: null,
+      stemMix: DEFAULT_STEM_MIX,
     });
 
     expect(
@@ -100,6 +106,7 @@ describe('persisted practice', () => {
       bpm: DEFAULT_BPM,
       pitch: 0,
       position: null,
+      stemMix: DEFAULT_STEM_MIX,
     });
   });
 
@@ -134,6 +141,30 @@ describe('persisted practice', () => {
     expect(loadPractice(storage, 'song-1').position).toBeNull();
     savePracticePosition(storage, 'song-1', Number.NaN, 120);
     expect(loadPractice(storage, 'song-1').position).toBeNull();
+  });
+
+  it('sanitizes and persists the stem mixer per song', () => {
+    const storage = createMemoryStorage();
+    savePractice(storage, 'song-1', {
+      ...DEFAULT_PRACTICE,
+      stemMix: {
+        gains: { vocals: 0.5, drums: 2, bass: -1 },
+        muted: { drums: true, bass: false },
+        solo: 'vocals',
+      },
+    });
+
+    expect(loadPractice(storage, 'song-1').stemMix).toEqual({
+      gains: { vocals: 0.5, drums: 1, bass: 0 },
+      muted: { drums: true },
+      solo: 'vocals',
+    });
+
+    expect(
+      normalizePractice({
+        stemMix: { gains: { vocals: 'loud' }, muted: { vocals: true }, solo: 42 },
+      }).stemMix,
+    ).toEqual({ gains: {}, muted: { vocals: true }, solo: null });
   });
 
   it('discards unreadable data and quarantines it', () => {

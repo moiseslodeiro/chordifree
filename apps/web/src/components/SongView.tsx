@@ -157,9 +157,6 @@ export function SongView({
   const [stemMix, setStemMix] = useState<{
     stems: Array<{ name: string; url: string }>;
   } | null>(null);
-  const [stemGains, setStemGains] = useState<Record<string, number>>({});
-  const [stemMuted, setStemMuted] = useState<Record<string, boolean>>({});
-  const [stemSolo, setStemSolo] = useState<string | null>(null);
   const [stemMidiBusy, setStemMidiBusy] = useState(false);
   const [stemMixDownloading, setStemMixDownloading] = useState(false);
   const [stemError, setStemError] = useState<string | null>(null);
@@ -172,6 +169,7 @@ export function SongView({
   const restoredSongRef = useRef<string | null>(null);
   const { practice, updatePractice } = usePracticeSession(song.id);
   const { loopA, loopB, loopEnabled, metronome, rate, bpm: manualBpm, pitch } = practice;
+  const { gains: stemGains, muted: stemMuted, solo: stemSolo } = practice.stemMix;
 
   useEffect(() => {
     setEditingLyrics(false);
@@ -491,9 +489,6 @@ export function SongView({
     stemUrlsRef.current = [];
     setStemMix(null);
     setMixActive(false);
-    setStemGains({});
-    setStemMuted({});
-    setStemSolo(null);
     setStemMixDownloading(false);
     setStemError(null);
   }, [song.id]);
@@ -507,19 +502,19 @@ export function SongView({
 
   useEffect(() => {
     if (!stems.job || stems.job.status !== 'done') return;
-    setStemGains((current) => {
-      const next = { ...current };
-      for (const stem of stems.job!.stems) {
-        if (next[stem] === undefined) next[stem] = 1;
+    const names = stems.job.stems;
+    updatePractice((current) => {
+      const gains = { ...current.stemMix.gains };
+      let changed = false;
+      for (const stem of names) {
+        if (gains[stem] === undefined) {
+          gains[stem] = 1;
+          changed = true;
+        }
       }
-      return next;
+      return changed ? { stemMix: { ...current.stemMix, gains } } : {};
     });
-  }, [stems.job]);
-
-  useEffect(() => {
-    setStemMuted({});
-    setStemSolo(null);
-  }, [stems.job?.id]);
+  }, [stems.job, updatePractice]);
 
   const effectiveStemGains = useMemo(
     () => stemMixGains(stemGains, stemMuted, stemSolo, stems.job?.stems ?? []),
@@ -557,18 +552,30 @@ export function SongView({
   };
 
   const changeStemGain = (stem: string, value: number) => {
-    setStemGains((current) => ({
-      ...current,
-      [stem]: Math.max(0, Math.min(1, value)),
+    updatePractice((current) => ({
+      stemMix: {
+        ...current.stemMix,
+        gains: {
+          ...current.stemMix.gains,
+          [stem]: Math.max(0, Math.min(1, value)),
+        },
+      },
     }));
   };
 
   const changeStemMute = (stem: string, muted: boolean) => {
-    setStemMuted((current) => ({ ...current, [stem]: muted }));
+    updatePractice((current) => ({
+      stemMix: {
+        ...current.stemMix,
+        muted: { ...current.stemMix.muted, [stem]: muted },
+      },
+    }));
   };
 
   const changeStemSolo = (stem: string | null) => {
-    setStemSolo(stem);
+    updatePractice((current) => ({
+      stemMix: { ...current.stemMix, solo: stem },
+    }));
   };
 
   const downloadStemMixFile = async () => {
