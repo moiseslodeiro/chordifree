@@ -50,6 +50,33 @@ describe('config defaults', () => {
     expect(config.local).toBe(true);
   });
 
+  it('uses the XDG data directory or LOCALAPPDATA for the local stems folder', () => {
+    expect(loadConfig({ XDG_DATA_HOME: '/data/xdg' }).stemsSetupDir).toBe(
+      '/data/xdg/chordifree/stems',
+    );
+
+    const original = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      expect(loadConfig({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }).stemsSetupDir).toBe(
+        'C:\\Users\\me\\AppData\\Local/chordifree/stems',
+      );
+      expect(loadConfig({}).stemsSetupDir).toMatch(/AppData[\\/]Local[\\/]chordifree[\\/]stems$/);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: original, configurable: true });
+    }
+  });
+
+  it('keeps explicit stems paths over the local defaults', () => {
+    const config = loadConfig({
+      STEMS_PLUGIN_DIR: '/custom/plugin',
+      STEMS_PLUGIN_SOURCE: '/custom/source',
+    });
+    expect(config.stemsPluginDir).toBe('/custom/plugin');
+    expect(config.stemsPluginSource).toBe('/custom/source');
+    expect(config.stemsSetupDir).toBeUndefined();
+  });
+
   it('does not enable local stems defaults on a hosted configuration', () => {
     const config = loadConfig({
       HOST: '0.0.0.0',
