@@ -125,8 +125,13 @@ function useFollowActiveRow(
   active: number,
   manualUntil: React.RefObject<number>,
 ): void {
+  const initialized = useRef(false);
   useEffect(() => {
     if (!follow || view !== 'list' || active < 0 || Date.now() < manualUntil.current) return;
+    if (!initialized.current) {
+      initialized.current = true;
+      return;
+    }
     const row = listRef.current?.querySelector<HTMLElement>(`[data-testid="chord-row-${active}"]`);
     keepLookaheadVisible(row ?? null);
   }, [listRef, follow, view, active, manualUntil]);

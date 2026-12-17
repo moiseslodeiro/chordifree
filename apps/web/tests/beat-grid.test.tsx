@@ -19,7 +19,7 @@ const twentyFourBeats = Array.from({ length: 24 }, (_, index) => index);
 function setup({
   beats = eightBeats,
   view = 'beats' as GridView,
-  onSeek = vi.fn(),
+  onSeek = vi.fn<(time: number) => void>(),
   duration,
   loopA = null,
   loopB = null,
@@ -28,7 +28,7 @@ function setup({
 }: {
   beats?: number[];
   view?: GridView;
-  onSeek?: ReturnType<typeof vi.fn>;
+  onSeek?: (time: number) => void;
   duration?: number;
   loopA?: number | null;
   loopB?: number | null;
@@ -215,6 +215,36 @@ describe('ChordGrid in grid view', () => {
     fireEvent.keyDown(first, { key: 'End' });
     expect(screen.getByTestId('beat-cell-23')).toHaveFocus();
     clock.destroy();
+  });
+
+  it('does not scroll the active row on mount before playback or seeking', () => {
+    const scrollBy = vi.fn();
+    const originalScroll = window.scrollBy;
+    const originalRect = Element.prototype.getBoundingClientRect;
+    window.scrollBy = scrollBy;
+    Element.prototype.getBoundingClientRect = function rect() {
+      const row = this.getAttribute('data-testid')?.startsWith('beat-row-') ?? false;
+      const top = row ? 700 : 0;
+      return {
+        top,
+        bottom: top + (row ? 40 : 0),
+        height: row ? 40 : 0,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    try {
+      const { clock } = setup({ beats: twentyFourBeats });
+      expect(scrollBy).not.toHaveBeenCalled();
+      clock.destroy();
+    } finally {
+      window.scrollBy = originalScroll;
+      Element.prototype.getBoundingClientRect = originalRect;
+    }
   });
 
   it('scrolls the active row when crossing the eight-beat boundary', () => {

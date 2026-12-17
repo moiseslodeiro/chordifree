@@ -1,4 +1,4 @@
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useRef, useState, type MutableRefObject } from 'react';
 import { useT } from '../i18n';
 import { createYoutubeAnalysis } from '../lib/api';
 import { ChordProError, parseChordPro } from '../lib/chordpro';
@@ -27,6 +27,7 @@ export interface LibraryActionsOptions {
 export interface LibraryActions {
   reanalyzingId: string | null;
   reanalyzeProgress: number | null;
+  cancelReanalyze: () => void;
   saveSong: (song: Song) => void;
   deleteSong: (id: string) => void;
   exportLibrary: () => void;
@@ -50,16 +51,13 @@ export function useLibraryActions({
 }: LibraryActionsOptions): LibraryActions {
   const t = useT();
   const [reanalyzingId, setReanalyzingId] = useState<string | null>(null);
+  const reanalyzeCancelledRef = useRef(false);
 
-  useEffect(() => {
+  const cancelReanalyze = () => {
     if (reanalyzingId === null) return;
-    const progress = analysisRunner.state.view?.progress;
-    if (progress === undefined) return;
-    onNotice({
-      message: t('app.reanalyzingProgress', { progress: Math.round(progress) }),
-      tone: 'info',
-    });
-  }, [analysisRunner.state.view?.progress, reanalyzingId, onNotice, t]);
+    reanalyzeCancelledRef.current = true;
+    analysisRunner.cancel();
+  };
 
   const saveSong = (target: Song) => {
     try {
@@ -155,12 +153,18 @@ export function useLibraryActions({
   const reanalyzeSong = async (target: Song) => {
     const source = target.source;
     if (source.type !== 'youtube' || reanalyzingId !== null) return;
+    reanalyzeCancelledRef.current = false;
     setReanalyzingId(target.id);
-    onNotice({ message: t('app.reanalyzingProgress', { progress: 0 }), tone: 'info' });
     const result = await analysisRunner.run((signal) =>
       createYoutubeAnalysis(`https://youtu.be/${source.videoId}`, signal, true),
     );
+    const cancelled = reanalyzeCancelledRef.current;
+    reanalyzeCancelledRef.current = false;
     setReanalyzingId(null);
+    if (cancelled) {
+      onNotice({ message: t('app.reanalyzeCancelled'), tone: 'info' });
+      return;
+    }
     if (!result) {
       onNotice({ message: t('app.reanalyzeFailed'), tone: 'warning' });
       return;
@@ -205,6 +209,7 @@ export function useLibraryActions({
   return {
     reanalyzingId,
     reanalyzeProgress,
+    cancelReanalyze,
     saveSong,
     deleteSong,
     exportLibrary,

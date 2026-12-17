@@ -69,6 +69,18 @@ export default function App() {
     setSongs(library.list());
   }, [library]);
 
+  const saveQueuedSong = useCallback(
+    (target: Song) => {
+      try {
+        library.save(target);
+        refreshLibrary();
+      } catch {
+        setNotice({ message: t('app.saveFailed'), tone: 'warning' });
+      }
+    },
+    [library, refreshLibrary, t],
+  );
+
   const recordOpen = useCallback(
     (songId: string) => {
       setHistory((previous) => {
@@ -161,8 +173,10 @@ export default function App() {
     enabled: cloudEnabled,
     songs,
     setlists,
+    preferences,
     getSongs: () => library.exportSongs(),
     onMerge: applyCloudSnapshot,
+    onPreferences: updatePreferences,
     onNotice: (message, tone) => setNotice({ message, tone }),
   });
 
@@ -177,6 +191,7 @@ export default function App() {
   const {
     reanalyzingId,
     reanalyzeProgress,
+    cancelReanalyze,
     saveSong,
     deleteSong,
     exportLibrary,
@@ -332,6 +347,9 @@ export default function App() {
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main-content">
+        {t('a11y.skipToContent')}
+      </a>
       <AppHeader
         auth={auth}
         desktop={desktop}
@@ -344,7 +362,7 @@ export default function App() {
         onDeleteCloudData={() => void deleteCloudData()}
       />
 
-      <main className="flex-1 py-7 sm:py-10">
+      <main id="main-content" tabIndex={-1} className="flex-1 py-7 sm:py-10">
         {updateInfo ? (
           <UpdateBanner
             version={updateInfo.version}
@@ -379,6 +397,7 @@ export default function App() {
           onDismissNotice={() => setNotice(null)}
           onNavigate={navigate}
           onAnalyzed={openSong}
+          onQueueAnalyzed={saveQueuedSong}
           onImport={(file) => void importLibrary(file)}
           onExport={exportLibrary}
           onClearCache={clearAnalysisCache}
@@ -398,6 +417,7 @@ export default function App() {
           onAddToSetlist={addCurrentSongToSetlist}
           onCreateSetlistWithSong={createSetlistWithSong}
           onReanalyze={(target) => void reanalyzeSong(target)}
+          onCancelReanalyze={cancelReanalyze}
           onPreferences={updatePreferences}
           collabShare={collab.share}
           collabLoading={collab.loading}

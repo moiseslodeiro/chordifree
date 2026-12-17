@@ -1,4 +1,11 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+const BUNDLED_STEMS_SOURCE = resolve(MODULE_DIR, '../../../services/stems-plugin');
 
 const EnvSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
@@ -145,6 +152,38 @@ function assertExtractorConfig(env: Env, extractorUrl: string): void {
   }
 }
 
+function localStemsDirectory(env: NodeJS.ProcessEnv): string {
+  if (process.platform === 'win32') {
+    const base = env.LOCALAPPDATA?.trim() || join(homedir(), 'AppData', 'Local');
+    return join(base, 'chordifree', 'stems');
+  }
+  const base = env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share');
+  return join(base, 'chordifree', 'stems');
+}
+
+function resolveStemsPaths(parsed: Env, local: boolean, env: NodeJS.ProcessEnv) {
+  const configuredPluginDir = trimOrUndefined(parsed.STEMS_PLUGIN_DIR);
+  const configuredSetupDir = trimOrUndefined(parsed.STEMS_SETUP_DIR);
+  const configuredPluginSource = trimOrUndefined(parsed.STEMS_PLUGIN_SOURCE);
+  const configuredStemsService = trimOrUndefined(parsed.STEMS_SERVICE_URL);
+  const canDefault =
+    local &&
+    !configuredPluginDir &&
+    !configuredSetupDir &&
+    !configuredPluginSource &&
+    !configuredStemsService &&
+    existsSync(BUNDLED_STEMS_SOURCE);
+  const stemsSetupDir = configuredSetupDir ?? (canDefault ? localStemsDirectory(env) : undefined);
+  const stemsPluginSource =
+    configuredPluginSource ?? (canDefault ? BUNDLED_STEMS_SOURCE : undefined);
+  return {
+    stemsPluginDir: configuredPluginDir ?? stemsSetupDir,
+    stemsSetupDir,
+    stemsPluginSource,
+    stemsServiceUrl: configuredStemsService,
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.parse(env);
   const local = isLocalHost(parsed.HOST) || isLocalHost(parsed.CORS_ORIGIN);
@@ -154,15 +193,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   assertAnalysisJobConfig(parsed, analysisJobName, cloudRunRegion);
   assertExtractorConfig(parsed, youtubeExtractorUrl);
 
+  // Local web installs get the bundled plugin source and a user data folder
+  // unless the operator configured any stems path or remote service.
   const optional = compact({
     webDist: parsed.WEB_DIST,
     cloudRunRegion: trimOrUndefined(parsed.CLOUD_RUN_REGION),
     analysisJobName: trimOrUndefined(parsed.ANALYSIS_JOB_NAME),
     youtubeExtractorUrl: trimOrUndefined(parsed.YOUTUBE_EXTRACTOR_URL),
-    stemsPluginDir: trimOrUndefined(parsed.STEMS_PLUGIN_DIR),
-    stemsSetupDir: trimOrUndefined(parsed.STEMS_SETUP_DIR),
-    stemsPluginSource: trimOrUndefined(parsed.STEMS_PLUGIN_SOURCE),
-    stemsServiceUrl: trimOrUndefined(parsed.STEMS_SERVICE_URL),
+    ...resolveStemsPaths(parsed, local, env),
   });
 
   return {

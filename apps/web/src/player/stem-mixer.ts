@@ -14,6 +14,24 @@ function clampVolume(value: number): number {
 }
 
 /**
+ * Effective gain of every stem after mute and solo: soloing one stem silences
+ * the rest, and muting wins over both the volume slider and the solo state.
+ */
+export function stemMixGains(
+  gains: Record<string, number>,
+  muted: Record<string, boolean>,
+  solo: string | null,
+  stems: string[],
+): Record<string, number> {
+  const effective: Record<string, number> = {};
+  for (const stem of new Set([...stems, ...Object.keys(gains)])) {
+    if (muted[stem] || (solo !== null && solo !== stem)) effective[stem] = 0;
+    else effective[stem] = clampVolume(gains[stem] ?? 1);
+  }
+  return effective;
+}
+
+/**
  * Plays several separated stems at once with one transport. The first stem is
  * the clock master; the rest are aligned on play/seek and corrected if they
  * drift. Volume is per element, so the mixer works without Web Audio; the

@@ -46,6 +46,7 @@ interface AppRoutesProps {
   onDismissNotice: () => void;
   onNavigate: (route: Route) => void;
   onAnalyzed: (song: Song, audioUrl: string | null) => void;
+  onQueueAnalyzed?: (song: Song) => void;
   onImport: (file: File) => void;
   onExport: () => void;
   onClearCache: () => void;
@@ -62,6 +63,7 @@ interface AppRoutesProps {
   onAddToSetlist: (setlistId: string, song: Song) => void;
   onCreateSetlistWithSong: (name: string, song: Song) => void;
   onReanalyze: (song: Song) => void;
+  onCancelReanalyze: () => void;
   onPreferences: (patch: Partial<Preferences>) => void;
   collabShare: CollabShare | null;
   collabLoading: boolean;
@@ -96,6 +98,7 @@ export function AppRoutes({
   onDismissNotice,
   onNavigate,
   onAnalyzed,
+  onQueueAnalyzed,
   onImport,
   onExport,
   onClearCache,
@@ -112,6 +115,7 @@ export function AppRoutes({
   onAddToSetlist,
   onCreateSetlistWithSong,
   onReanalyze,
+  onCancelReanalyze,
   onPreferences,
   collabShare,
   collabLoading,
@@ -144,6 +148,7 @@ export function AppRoutes({
         notice={notice}
         onDismissNotice={onDismissNotice}
         onAnalyzed={onAnalyzed}
+        onQueueAnalyzed={onQueueAnalyzed}
         youtubeMode={features?.features.youtube ?? 'direct'}
       />
     );
@@ -237,6 +242,7 @@ export function AppRoutes({
         onAddToSetlist={(setlistId) => onAddToSetlist(setlistId, song)}
         onCreateSetlistWithSong={(name) => onCreateSetlistWithSong(name, song)}
         onReanalyze={() => onReanalyze(song)}
+        onCancelReanalyze={onCancelReanalyze}
         reanalyzing={reanalyzingId === song.id}
         reanalyzeProgress={reanalyzingId === song.id ? reanalyzeProgress : null}
         onBack={() => onNavigate({ name: 'home' })}

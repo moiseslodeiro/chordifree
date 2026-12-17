@@ -81,7 +81,9 @@ The [`deploy/gcp`](deploy/gcp/README.md) stack adds an optional online mode:
 - **Admin-managed allowlist** in Firestore. `ADMIN_EMAILS` bootstraps the administrators and
   they are always allowed; everyone else must be added from the web UI (`#/admin`).
 - **Per-user cloud library** under `chordifree_users/{uid}`. Songs and setlists merge with
-  the local copy by song source and `updatedAt`.
+  the local copy by song source and `updatedAt`; every write carries the server `revision`,
+  and a stale one gets `409` with the current snapshot so two devices never overwrite each
+  other.
 - **Collaborative songs:** share a song with a link, and every signed-in account on the
   allowlist can edit it. Each save keeps a version with the author's nickname; you can open
   the history, compare the changes and load any version. A stale save is rejected instead of

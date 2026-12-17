@@ -5,6 +5,7 @@ import { createDemoSong } from '../src/demo';
 import { setLanguage } from '../src/i18n';
 import { encodeSongForShare } from '../src/lib/share';
 import { getStorage, KEYS } from '../src/storage/keys';
+import { Library } from '../src/storage/library';
 import { createSetlist, loadSetlists, saveSetlists } from '../src/storage/setlists';
 import { DEFAULT_PREFERENCES } from '../src/storage/preferences';
 
@@ -91,6 +92,18 @@ afterEach(() => {
 });
 
 describe('App', () => {
+  it('offers a skip link to the main content', () => {
+    stubApi();
+    render(<App />);
+
+    expect(screen.getByRole('link', { name: 'Saltar al contenido' })).toHaveAttribute(
+      'href',
+      '#main-content',
+    );
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
+  });
+
   it('shows the update notice on desktop', async () => {
     stubApi();
     const openExternal = vi.fn();
@@ -580,13 +593,27 @@ describe('App', () => {
     render(<App />);
 
     const footer = screen.getByTestId('site-footer');
-    expect(footer).toHaveTextContent('Musica laetitiae comes, medicina dolorum');
+    expect(footer).toHaveTextContent('Cifrados y práctica local-first');
     expect(footer).toHaveTextContent('GitHub');
     expect(footer).toHaveTextContent('AGPL-3.0');
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/moiseslodeiro/chordifree',
     );
+  });
+
+  it('saves a queued YouTube link directly to the library', async () => {
+    stubApi();
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText('Enlaces de YouTube para importar'), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a la cola' }));
+    expect(await screen.findByText('Guardada en la biblioteca')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Biblioteca' })[0]!);
+    expect(await screen.findByText('Demo sincronizada')).toBeInTheDocument();
   });
 
   it('opens the built-in demo without uploading files', async () => {
@@ -598,6 +625,37 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: /Chordifree demo/ })).toBeInTheDocument();
     expect(screen.getByTestId('beat-cell-0')).toHaveTextContent('C');
     expect(screen.getByRole('button', { name: 'Guardar en biblioteca' })).toBeInTheDocument();
+  });
+
+  it('loops a section from the sections panel', async () => {
+    stubApi();
+    const song = {
+      ...createDemoSong(DEFAULT_PREFERENCES),
+      id: 'song-loop',
+      sections: [
+        { label: 'intro', start: 0, end: 4 },
+        { label: 'verse', start: 4, end: 8 },
+      ],
+    };
+    new Library(getStorage()).save(song);
+    window.location.hash = '#/song/song-loop';
+    render(<App />);
+
+    await screen.findByRole('heading', { name: song.title });
+    fireEvent.click(screen.getByText('Secciones'));
+    fireEvent.click(screen.getByRole('button', { name: 'Repetir Estrofa' }));
+
+    fireEvent.click(screen.getByTestId('practice-summary'));
+    expect(screen.getByRole('button', { name: 'Bucle' })).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(screen.getByRole('region', { name: 'Herramientas de práctica' })).getByText(
+        '00:04 – 00:08',
+      ),
+    ).toBeInTheDocument();
+    const slider = screen.getByRole('slider', {
+      name: 'Posición de reproducción',
+    }) as HTMLInputElement;
+    await waitFor(() => expect(Number(slider.value)).toBe(4));
   });
 
   it('shows save changes only after modifying a saved song', async () => {

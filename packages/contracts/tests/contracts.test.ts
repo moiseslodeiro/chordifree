@@ -28,6 +28,20 @@ describe('CloudLibraryBodySchema', () => {
     expect(parsed.setlists[0]).toMatchObject(SETLIST);
   });
 
+  it('defaults baseRevision to an empty string', () => {
+    const parsed = CloudLibraryBodySchema.parse({ songs: [], setlists: [] });
+    expect(parsed.baseRevision).toBe('');
+  });
+
+  it('keeps an explicit baseRevision', () => {
+    const parsed = CloudLibraryBodySchema.parse({
+      songs: [],
+      setlists: [],
+      baseRevision: 'rev-1',
+    });
+    expect(parsed.baseRevision).toBe('rev-1');
+  });
+
   it('rejects a song without a title', () => {
     const result = CloudLibraryBodySchema.safeParse({
       songs: [{ id: 'song-1', updatedAt: '2026-01-01T00:00:00.000Z' }],

@@ -33,15 +33,15 @@ export function CollapsibleCard({
       aria-label={title}
       data-testid={testId}
     >
-      <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 px-4">
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 py-2.5 text-left"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
         >
-          <span className="font-mono text-[0.62rem] font-medium uppercase tracking-[0.16em] text-ink3">
+          <span className="font-mono text-[0.7rem] font-medium uppercase tracking-[0.16em] text-ink3">
             {title}
           </span>
           <span className="flex min-w-0 items-center gap-2">

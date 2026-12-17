@@ -25,8 +25,12 @@ import { fetchLyrics } from '../lib/api';
 import { buildChordPro, downloadChordPro } from '../lib/chordpro';
 import { buildMusicXml, downloadMusicXml } from '../lib/score';
 import { buildMidi, downloadMidi, type MidiOverrides } from '../lib/midi';
+import { downloadStemMix } from '../lib/stem-mix-export';
 import { downloadStem, getStemNotes, prepareStemAudio, uninstallStems } from '../lib/api';
 import { useStems } from '../hooks/useStems';
+import { stemMixGains } from '../player/stem-mixer';
+import { getStorage } from '../storage/keys';
+import { loadPractice, resumeTime, savePracticePosition } from '../storage/practice';
 import { extendBeats, tempoFromBeats } from '../grid/beats';
 import { detectSections } from '../sections/detect';
 import { barRangeAt } from '../practice/range';
@@ -74,6 +78,7 @@ interface SongViewProps {
   onAddToSetlist: (setlistId: string) => void;
   onCreateSetlistWithSong: (name: string) => void;
   onReanalyze: () => void;
+  onCancelReanalyze?: () => void;
   reanalyzing: boolean;
   reanalyzeProgress: number | null;
   onBack: () => void;
@@ -110,6 +115,7 @@ export function SongView({
   onAddToSetlist,
   onCreateSetlistWithSong,
   onReanalyze,
+  onCancelReanalyze,
   reanalyzing,
   reanalyzeProgress,
   onBack,
@@ -151,23 +157,25 @@ export function SongView({
   const [stemMix, setStemMix] = useState<{
     stems: Array<{ name: string; url: string }>;
   } | null>(null);
-  const [stemGains, setStemGains] = useState<Record<string, number>>({});
   const [stemMidiBusy, setStemMidiBusy] = useState(false);
+  const [stemMixDownloading, setStemMixDownloading] = useState(false);
   const [stemError, setStemError] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState(false);
   const stemUrlsRef = useRef<string[]>([]);
   const [addToSetlistOpen, setAddToSetlistOpen] = useState(false);
   const [performance, setPerformance] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const restoredSongRef = useRef<string | null>(null);
   const { practice, updatePractice } = usePracticeSession(song.id);
-
-  useSongKeyboard(adapter, clock, song.duration);
-  const { loopA, loopB, loopEnabled, rate, bpm: manualBpm, pitch } = practice;
+  const { loopA, loopB, loopEnabled, metronome, rate, bpm: manualBpm, pitch } = practice;
+  const { gains: stemGains, muted: stemMuted, solo: stemSolo } = practice.stemMix;
 
   useEffect(() => {
     setEditingLyrics(false);
     setLyricsDraft('');
     setMicEnabled(false);
+    setShortcutsOpen(false);
   }, [song.id]);
 
   useEffect(() => {
@@ -204,6 +212,40 @@ export function SongView({
     });
   }, []);
 
+  // Remember where the user stopped so the next visit resumes there.
+  useEffect(() => {
+    if (!adapter) return;
+    const songId = song.id;
+    const duration = song.duration;
+    const storage = getStorage();
+    const save = () => savePracticePosition(storage, songId, adapter.getCurrentTime(), duration);
+    const off = adapter.onStateChange((playing) => {
+      if (!playing) save();
+    });
+    const timer = window.setInterval(() => {
+      if (adapter.isPlaying()) save();
+    }, 5000);
+    window.addEventListener('beforeunload', save);
+    return () => {
+      off();
+      window.clearInterval(timer);
+      window.removeEventListener('beforeunload', save);
+      save();
+    };
+  }, [adapter, song.id, song.duration]);
+
+  useEffect(() => {
+    if (!adapter) return;
+    if (restoredSongRef.current === song.id) return;
+    restoredSongRef.current = song.id;
+    const session = loadPractice(getStorage(), song.id);
+    const saved = resumeTime(session, song.duration);
+    if (saved !== null) {
+      adapter.seekTo(saved);
+      clock?.tickOnce();
+    }
+  }, [adapter, clock, song.id, song.duration]);
+
   const transposedSegments = useMemo(
     () =>
       song.segments.map((segment) => ({
@@ -236,6 +278,26 @@ export function SongView({
   );
   const beatsPerBar = song.beatsPerBar ?? 4;
   const bpm = useMemo(() => tempoFromBeats(song.beats ?? []), [song.beats]);
+
+  useSongKeyboard(adapter, clock, song.duration, {
+    beats,
+    beatsPerBar,
+    loopA,
+    loopB,
+    loopEnabled,
+    metronome,
+    onLoopChange: updatePractice,
+    onMetronomeChange: (enabled) => updatePractice({ metronome: enabled }),
+    onRepeatBar: () => {
+      if (!adapter) return;
+      const range = barRangeAt(adapter.getCurrentTime(), beats, beatsPerBar, song.duration);
+      updatePractice({ loopA: range.start, loopB: range.end, loopEnabled: true });
+      setMarkMode(null);
+      adapter.seekTo(range.start);
+      clock?.tickOnce();
+    },
+    onShowShortcuts: () => setShortcutsOpen(true),
+  });
 
   const displaySegments = useMemo(() => {
     const simplified =
@@ -427,7 +489,7 @@ export function SongView({
     stemUrlsRef.current = [];
     setStemMix(null);
     setMixActive(false);
-    setStemGains({});
+    setStemMixDownloading(false);
     setStemError(null);
   }, [song.id]);
 
@@ -440,14 +502,24 @@ export function SongView({
 
   useEffect(() => {
     if (!stems.job || stems.job.status !== 'done') return;
-    setStemGains((current) => {
-      const next = { ...current };
-      for (const stem of stems.job!.stems) {
-        if (next[stem] === undefined) next[stem] = 1;
+    const names = stems.job.stems;
+    updatePractice((current) => {
+      const gains = { ...current.stemMix.gains };
+      let changed = false;
+      for (const stem of names) {
+        if (gains[stem] === undefined) {
+          gains[stem] = 1;
+          changed = true;
+        }
       }
-      return next;
+      return changed ? { stemMix: { ...current.stemMix, gains } } : {};
     });
-  }, [stems.job]);
+  }, [stems.job, updatePractice]);
+
+  const effectiveStemGains = useMemo(
+    () => stemMixGains(stemGains, stemMuted, stemSolo, stems.job?.stems ?? []),
+    [stemGains, stemMuted, stemSolo, stems.job],
+  );
 
   const toggleMix = async (active: boolean) => {
     if (!active) {
@@ -480,10 +552,45 @@ export function SongView({
   };
 
   const changeStemGain = (stem: string, value: number) => {
-    setStemGains((current) => ({
-      ...current,
-      [stem]: Math.max(0, Math.min(1, value)),
+    updatePractice((current) => ({
+      stemMix: {
+        ...current.stemMix,
+        gains: {
+          ...current.stemMix.gains,
+          [stem]: Math.max(0, Math.min(1, value)),
+        },
+      },
     }));
+  };
+
+  const changeStemMute = (stem: string, muted: boolean) => {
+    updatePractice((current) => ({
+      stemMix: {
+        ...current.stemMix,
+        muted: { ...current.stemMix.muted, [stem]: muted },
+      },
+    }));
+  };
+
+  const changeStemSolo = (stem: string | null) => {
+    updatePractice((current) => ({
+      stemMix: { ...current.stemMix, solo: stem },
+    }));
+  };
+
+  const downloadStemMixFile = async () => {
+    if (!stemMix || stemMixDownloading) return;
+    setStemMixDownloading(true);
+    setStemError(null);
+    const base =
+      song.title.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'chordifree';
+    try {
+      await downloadStemMix(stemMix.stems, effectiveStemGains, `${base}-mix.wav`);
+    } catch {
+      setStemError(t('stems.mixDownloadFailed'));
+    } finally {
+      setStemMixDownloading(false);
+    }
   };
 
   const uninstallPlugin = async () => {
@@ -548,6 +655,11 @@ export function SongView({
 
   const updateSections = (next: SongSection[]) => {
     onChange({ ...song, sections: next });
+  };
+
+  const loopSection = (section: SongSection) => {
+    updatePractice({ loopA: section.start, loopB: section.end, loopEnabled: true });
+    seek(section.start);
   };
 
   /**
@@ -778,6 +890,7 @@ export function SongView({
         onExportMidi={exportMidiFile}
         onExportChordPro={exportChordProFile}
         onReanalyze={onReanalyze}
+        onCancelReanalyze={onCancelReanalyze ?? (() => undefined)}
         onSave={onSave}
       />
 
@@ -828,9 +941,11 @@ export function SongView({
         loopA={loopA}
         loopB={loopB}
         loopEnabled={loopEnabled}
+        metronome={metronome}
         markMode={markMode}
         onMarkModeChange={setMarkMode}
         manualBpm={manualBpm}
+        onMetronomeChange={(value) => updatePractice({ metronome: value })}
         onLoopAChange={(value) => updatePractice({ loopA: value })}
         onLoopBChange={(value) => updatePractice({ loopB: value })}
         onLoopEnabledChange={(value) => updatePractice({ loopEnabled: value })}
@@ -846,6 +961,7 @@ export function SongView({
         notation={song.notation}
         accidental={accidental}
         onMicReset={micPractice.reset}
+        onShowShortcuts={() => setShortcutsOpen(true)}
       />
 
       <SongToolbar
@@ -928,6 +1044,9 @@ export function SongView({
           mixActive={mixActive}
           stemMix={stemMix}
           stemGains={stemGains}
+          effectiveStemGains={effectiveStemGains}
+          stemMuted={stemMuted}
+          stemSolo={stemSolo}
           adapter={adapter}
           rate={rate}
           onRateChange={(value) => updatePractice({ rate: value })}
@@ -937,10 +1056,14 @@ export function SongView({
           stemError={stemError}
           stemMidiBusy={stemMidiBusy}
           mixBusy={mixBusy}
+          mixDownloading={stemMixDownloading}
           uninstalling={uninstalling}
           onToggleMix={(active) => void toggleMix(active)}
           onStemGainChange={changeStemGain}
+          onStemMuteChange={changeStemMute}
+          onStemSoloChange={changeStemSolo}
           onDownloadStem={downloadStemByName}
+          onDownloadMix={() => void downloadStemMixFile()}
           onDownloadStemMidi={() => void downloadStemMidi()}
           onUninstallStems={() => void uninstallPlugin()}
           onOpenStems={onOpenStems}
@@ -953,6 +1076,7 @@ export function SongView({
           currentTime={currentTime}
           onSeek={seek}
           onSectionsChange={updateSections}
+          onLoopSection={loopSection}
           collabShare={collabShare}
           collabUid={collabUid}
           language={language}
@@ -986,12 +1110,14 @@ export function SongView({
         onCreateSetlistWithSong={onCreateSetlistWithSong}
         onCloseSetlist={() => setAddToSetlistOpen(false)}
         shareOpen={shareOpen}
+        shortcutsOpen={shortcutsOpen}
         getChordPro={chordProContent}
         shareNotice={shareNotice}
         notice={notice}
         onDismissNotice={onDismissNotice}
         onShareNotice={setShareNotice}
         onCloseShare={() => setShareOpen(false)}
+        onCloseShortcuts={() => setShortcutsOpen(false)}
       />
     </div>
   );
