@@ -390,6 +390,101 @@ describe('Home', () => {
     expect(screen.getByText(/Remoto · 0\.1\.0|Remote · 0\.1\.0/)).toBeInTheDocument();
   });
 
+  it('analyzes a batch of YouTube links sequentially and saves each result', async () => {
+    let posts = 0;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/analyses' && init?.method === 'POST') {
+        posts += 1;
+        return response({ id: `job-${posts}`, status: 'queued', progress: 0 });
+      }
+      const id = url.split('/').pop() ?? 'job-1';
+      const index = id === 'job-1' ? 1 : 2;
+      return response({
+        id,
+        status: 'done',
+        progress: 100,
+        result: {
+          ...analysisResult(),
+          source: {
+            type: 'youtube',
+            videoId: index === 1 ? 'dQw4w9WgXcQ' : 'bbbbbbbbbbb',
+            title: `Canción ${index}`,
+          },
+        },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onQueueAnalyzed = vi.fn();
+    renderHome({ onQueueAnalyzed });
+
+    fireEvent.change(screen.getByLabelText('Enlaces de YouTube para importar'), {
+      target: {
+        value: 'https://youtu.be/dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=bbbbbbbbbbb',
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a la cola' }));
+
+    await waitFor(() => expect(onQueueAnalyzed).toHaveBeenCalledTimes(2));
+    expect(onQueueAnalyzed.mock.calls.map((call) => call[0]?.title)).toEqual([
+      'Canción 1',
+      'Canción 2',
+    ]);
+    expect(await screen.findAllByText('Guardada en la biblioteca')).toHaveLength(2);
+    expect(posts).toBe(2);
+  });
+
+  it('reports invalid batch lines and still queues the valid ones', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/analyses' && init?.method === 'POST') {
+        return response({ id: 'job-1', status: 'queued', progress: 0 });
+      }
+      return response({ id: 'job-1', status: 'done', progress: 100, result: analysisResult() });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onQueueAnalyzed = vi.fn();
+    renderHome({ onQueueAnalyzed });
+
+    fireEvent.change(screen.getByLabelText('Enlaces de YouTube para importar'), {
+      target: { value: 'no-es-un-enlace\nhttps://youtu.be/dQw4w9WgXcQ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a la cola' }));
+
+    expect(
+      await screen.findByText('Algunas líneas no son enlaces de YouTube válidos.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(onQueueAnalyzed).toHaveBeenCalledTimes(1));
+  });
+
+  it('lets a failed queue item be retried', async () => {
+    let attempts = 0;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/analyses' && init?.method === 'POST') {
+        attempts += 1;
+        if (attempts === 1) {
+          return response({ error: { code: 'ANALYSIS_FAILED', message: 'Fallo temporal' } }, 503);
+        }
+        return response({ id: 'job-2', status: 'queued', progress: 0 });
+      }
+      return response({ id: 'job-2', status: 'done', progress: 100, result: analysisResult() });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onQueueAnalyzed = vi.fn();
+    renderHome({ onQueueAnalyzed });
+
+    fireEvent.change(screen.getByLabelText('Enlaces de YouTube para importar'), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a la cola' }));
+
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(onQueueAnalyzed).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(onQueueAnalyzed).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Guardada en la biblioteca')).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
   it('hides the analyzer status on desktop and starts with upload', () => {
     window.chordifreeDesktop = { isDesktop: true };
     try {
