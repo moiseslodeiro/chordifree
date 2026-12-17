@@ -5,6 +5,8 @@ import { ApiError } from '../errors';
 export interface CloudLibraryData {
   songs: Array<Record<string, unknown>>;
   setlists: Array<Record<string, unknown>>;
+  /** Shared presentation preferences; absent for accounts that never saved them. */
+  preferences?: Record<string, unknown>;
   /**
    * Opaque token for the stored snapshot. Empty when the user has never saved.
    * The route hands it to the client and requires it back on every write.
@@ -28,7 +30,7 @@ export interface CloudLibraryStore {
    */
   replace(
     uid: string,
-    data: Pick<CloudLibraryData, 'songs' | 'setlists'>,
+    data: Pick<CloudLibraryData, 'songs' | 'setlists' | 'preferences'>,
     baseRevision: string,
   ): Promise<{ revision: string }>;
   clear(uid: string): Promise<{ songs: number; setlists: number }>;
@@ -46,14 +48,18 @@ export class MemoryCloudLibraryStore implements CloudLibraryStore {
 
   async load(uid: string): Promise<CloudLibraryData> {
     const data = this.users.get(uid);
-    return data
-      ? { songs: [...data.songs], setlists: [...data.setlists], revision: data.revision }
-      : emptyLibrary();
+    if (!data) return emptyLibrary();
+    return {
+      songs: [...data.songs],
+      setlists: [...data.setlists],
+      ...(data.preferences ? { preferences: { ...data.preferences } } : {}),
+      revision: data.revision,
+    };
   }
 
   async replace(
     uid: string,
-    data: Pick<CloudLibraryData, 'songs' | 'setlists'>,
+    data: Pick<CloudLibraryData, 'songs' | 'setlists' | 'preferences'>,
     baseRevision: string,
   ): Promise<{ revision: string }> {
     const current = await this.load(uid);
@@ -61,9 +67,11 @@ export class MemoryCloudLibraryStore implements CloudLibraryStore {
       throw new CloudLibraryConflict(current);
     }
     const revision = randomUUID();
+    const preferences = data.preferences ?? current.preferences;
     this.users.set(uid, {
       songs: [...data.songs],
       setlists: [...data.setlists],
+      ...(preferences ? { preferences: { ...preferences } } : {}),
       revision,
     });
     return { revision };
@@ -97,16 +105,24 @@ export class FirestoreCloudLibraryStore implements CloudLibraryStore {
 
   private async loadOnce(uid: string): Promise<CloudLibraryData | null> {
     const root = this.firestore.collection(this.collection).doc(uid);
-    const before = readRevision(await root.get());
+    const beforeDoc = await root.get();
+    const before = readRevision(beforeDoc);
     const [songs, setlists] = await Promise.all([
       root.collection('songs').get(),
       root.collection('setlists').get(),
     ]);
-    const after = readRevision(await root.get());
+    const afterDoc = await root.get();
+    const after = readRevision(afterDoc);
     if (before !== after) return null;
+    const rawPreferences = afterDoc.get('preferences');
+    const preferences =
+      rawPreferences && typeof rawPreferences === 'object' && !Array.isArray(rawPreferences)
+        ? (rawPreferences as Record<string, unknown>)
+        : undefined;
     return {
       songs: readItems(songs, before),
       setlists: readItems(setlists, before),
+      ...(preferences ? { preferences } : {}),
       revision: before,
     };
   }
@@ -120,7 +136,7 @@ export class FirestoreCloudLibraryStore implements CloudLibraryStore {
    */
   async replace(
     uid: string,
-    data: Pick<CloudLibraryData, 'songs' | 'setlists'>,
+    data: Pick<CloudLibraryData, 'songs' | 'setlists' | 'preferences'>,
     baseRevision: string,
   ): Promise<{ revision: string }> {
     const root = this.firestore.collection(this.collection).doc(uid);
@@ -138,7 +154,11 @@ export class FirestoreCloudLibraryStore implements CloudLibraryStore {
         }
         transaction.set(
           root,
-          { revision, updatedAt: new Date().toISOString() },
+          {
+            revision,
+            updatedAt: new Date().toISOString(),
+            ...(data.preferences !== undefined ? { preferences: data.preferences } : {}),
+          },
           { merge: true },
         );
       });

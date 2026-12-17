@@ -222,12 +222,19 @@ export async function removeAccessEntry(email: string): Promise<void> {
   }
 }
 
+function parseCloudPreferences(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  return value as Record<string, unknown>;
+}
+
 export async function getCloudLibrary(signal?: AbortSignal): Promise<CloudLibrarySnapshot> {
   const response = await fetch('/api/cloud/library', { signal, headers: authHeaders() });
   const body = await parseResponse<Partial<CloudLibrarySnapshot>>(response);
+  const preferences = parseCloudPreferences(body.preferences);
   return {
     songs: Array.isArray(body.songs) ? body.songs : [],
     setlists: Array.isArray(body.setlists) ? body.setlists : [],
+    ...(preferences ? { preferences } : {}),
     revision: typeof body.revision === 'string' ? body.revision : '',
     ...(body.updatedAt ? { updatedAt: body.updatedAt } : {}),
   };
@@ -238,7 +245,13 @@ function parseCloudCurrent(value: unknown): CloudLibraryCurrent | null {
   const candidate = value as Partial<CloudLibraryCurrent>;
   if (!Array.isArray(candidate.songs) || !Array.isArray(candidate.setlists)) return null;
   if (typeof candidate.revision !== 'string') return null;
-  return { songs: candidate.songs, setlists: candidate.setlists, revision: candidate.revision };
+  const preferences = parseCloudPreferences(candidate.preferences);
+  return {
+    songs: candidate.songs,
+    setlists: candidate.setlists,
+    ...(preferences ? { preferences } : {}),
+    revision: candidate.revision,
+  };
 }
 
 /**
@@ -247,7 +260,11 @@ function parseCloudCurrent(value: unknown): CloudLibraryCurrent | null {
  * so the caller can merge and retry.
  */
 export async function saveCloudLibrary(
-  snapshot: { songs: Song[]; setlists: Setlist[] },
+  snapshot: {
+    songs: Song[];
+    setlists: Setlist[];
+    preferences?: Record<string, unknown>;
+  },
   baseRevision: string,
 ): Promise<{ revision: string }> {
   const response = await fetch('/api/cloud/library', {

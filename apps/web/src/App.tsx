@@ -161,8 +161,10 @@ export default function App() {
     enabled: cloudEnabled,
     songs,
     setlists,
+    preferences,
     getSongs: () => library.exportSongs(),
     onMerge: applyCloudSnapshot,
+    onPreferences: updatePreferences,
     onNotice: (message, tone) => setNotice({ message, tone }),
   });
 

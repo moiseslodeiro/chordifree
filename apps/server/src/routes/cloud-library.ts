@@ -44,7 +44,13 @@ export function createCloudLibraryRouter(store: CloudLibraryStore | null): Route
       try {
         const { revision } = await store.replace(
           user.uid,
-          { songs: parsed.data.songs, setlists: parsed.data.setlists },
+          {
+            songs: parsed.data.songs,
+            setlists: parsed.data.setlists,
+            ...(parsed.data.preferences !== undefined
+              ? { preferences: parsed.data.preferences }
+              : {}),
+          },
           parsed.data.baseRevision,
         );
         res.json({
