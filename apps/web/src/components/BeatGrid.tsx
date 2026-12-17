@@ -160,6 +160,7 @@ export function BeatGrid({
   const activeBeat = useBeatIndex(clock);
   const containerRef = useRef<HTMLDivElement>(null);
   const manualUntil = useRef(0);
+  const followInitialized = useRef(false);
   const [previewBar, setPreviewBar] = useState<number | null>(null);
   const activeRowIndex = rows.findIndex((row) =>
     row.cells.some((cell) => cell?.beatIndex === activeBeat),
@@ -224,6 +225,10 @@ export function BeatGrid({
 
   useEffect(() => {
     if (!follow || activeRowIndex < 0 || Date.now() < manualUntil.current) return;
+    if (!followInitialized.current) {
+      followInitialized.current = true;
+      return;
+    }
     keepLookaheadVisible(
       containerRef.current?.querySelector<HTMLElement>(
         `[data-testid="beat-row-${activeRowIndex}"]`,

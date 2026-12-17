@@ -31,8 +31,8 @@ export function MoreSettings({
 }: MoreSettingsProps) {
   const t = useT();
   return (
-    <details className="rounded-xl border border-line bg-panel px-4 py-3 shadow-sm">
-      <summary className="cursor-pointer font-mono text-[0.62rem] uppercase tracking-[0.14em] text-ink3">
+    <details className="rounded-xl border border-line bg-panel px-4 shadow-sm">
+      <summary className="cursor-pointer py-3 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-ink3">
         {t('toolbar.moreSettings')}
       </summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">

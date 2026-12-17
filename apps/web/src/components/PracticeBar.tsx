@@ -382,7 +382,7 @@ export function PracticeBar({
 
       {mobile ? (
         <details className="basis-full pt-1">
-          <summary className="cursor-pointer font-mono text-[0.62rem] uppercase tracking-[0.1em] text-ink3">
+          <summary className="cursor-pointer py-1.5 font-mono text-[0.7rem] uppercase tracking-[0.1em] text-ink3">
             {t('toolbar.morePractice')}
           </summary>
           <div className="flex flex-wrap items-center gap-2 pt-2">{practiceExtras}</div>

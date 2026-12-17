@@ -39,7 +39,7 @@ describe('SectionsPanel', () => {
     fireEvent.click(screen.getByText('Secciones'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Renombrar sección: Estrofa' }));
-    const input = screen.getByPlaceholderText('Nombre de la sección');
+    const input = screen.getByLabelText('Nombre de la sección');
     fireEvent.change(input, { target: { value: 'Puente' } });
     fireEvent.submit(input.closest('form')!);
 

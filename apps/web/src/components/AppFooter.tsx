@@ -18,23 +18,23 @@ export function AppFooter({ desktop, onCheckUpdates }: AppFooterProps) {
         {desktop ? (
           <button
             type="button"
-            className="transition hover:text-accent"
+            className="inline-flex min-h-6 items-center transition hover:text-accent"
             onClick={() => void onCheckUpdates()}
           >
             {t('update.check')}
           </button>
         ) : null}
         <a
-          className="transition hover:text-accent"
+          className="inline-flex min-h-6 items-center transition hover:text-accent"
           href="https://github.com/moiseslodeiro/chordifree"
           target="_blank"
           rel="noopener noreferrer"
         >
           {t('footer.github')}
         </a>
-        <span>{`v${__APP_VERSION__}`}</span>
+        <span className="inline-flex min-h-6 items-center">{`v${__APP_VERSION__}`}</span>
         <a
-          className="transition hover:text-accent"
+          className="inline-flex min-h-6 items-center transition hover:text-accent"
           href="https://www.gnu.org/licenses/agpl-3.0.html"
           target="_blank"
           rel="noopener noreferrer"
@@ -42,7 +42,7 @@ export function AppFooter({ desktop, onCheckUpdates }: AppFooterProps) {
           {t('footer.license')}
         </a>
         <a
-          className="transition hover:text-accent"
+          className="inline-flex min-h-6 items-center transition hover:text-accent"
           href="https://essentia.upf.edu/"
           target="_blank"
           rel="noopener noreferrer"
