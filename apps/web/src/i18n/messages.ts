@@ -146,6 +146,7 @@ const en = {
   'home.demo': 'Try the demo',
   'home.analyzerStatus': 'Analyzer status',
   'home.analyzerHelp': 'How to start the analyzer',
+  'home.analyzerDetails': 'Technical details',
   'home.extractorStatus': 'YouTube extractor',
   'home.extractorRemote': 'Remote · {version}',
   'home.radioHint':
@@ -499,6 +500,7 @@ const en = {
   'shortcuts.bar': 'Previous or next bar',
   'shortcuts.markLoop': 'Set A or B on the current bar',
   'shortcuts.loop': 'Turn the A–B loop on or off',
+  'shortcuts.repeatBar': 'Repeat the current bar',
   'shortcuts.metronome': 'Turn the metronome on or off',
   'shortcuts.start': 'Go to the beginning',
   'shortcuts.help': 'Show this list',
@@ -1001,6 +1003,7 @@ const es: Record<MessageKey, string> = {
   'home.demo': 'Probar la demo',
   'home.analyzerStatus': 'Estado del analizador',
   'home.analyzerHelp': 'Cómo iniciar el analizador',
+  'home.analyzerDetails': 'Detalles técnicos',
   'home.extractorStatus': 'Extractor de YouTube',
   'home.extractorRemote': 'Remoto · {version}',
   'home.radioHint':
@@ -1361,6 +1364,7 @@ const es: Record<MessageKey, string> = {
   'shortcuts.bar': 'Compás anterior o siguiente',
   'shortcuts.markLoop': 'Fijar A o B en el compás actual',
   'shortcuts.loop': 'Activar o desactivar el bucle A–B',
+  'shortcuts.repeatBar': 'Repetir el compás actual',
   'shortcuts.metronome': 'Activar o desactivar el metrónomo',
   'shortcuts.start': 'Ir al principio',
   'shortcuts.help': 'Mostrar esta lista',

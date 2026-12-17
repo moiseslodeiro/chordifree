@@ -10,6 +10,7 @@ describe('KeyboardShortcutsDialog', () => {
     expect(screen.getByText('Reproducir o pausar')).toBeInTheDocument();
     expect(screen.getByText('Compás anterior o siguiente')).toBeInTheDocument();
     expect(screen.getByText('Activar o desactivar el bucle A–B')).toBeInTheDocument();
+    expect(screen.getByText('Repetir el compás actual')).toBeInTheDocument();
     expect(screen.getByText('Activar o desactivar el metrónomo')).toBeInTheDocument();
   });
 

@@ -21,6 +21,7 @@ export interface SongKeyboardOptions {
   metronome?: boolean;
   onLoopChange?: (patch: SongKeyboardLoopPatch) => void;
   onMetronomeChange?: (enabled: boolean) => void;
+  onRepeatBar?: () => void;
   onShowShortcuts?: () => void;
 }
 
@@ -155,6 +156,32 @@ function toggleLoopKey(
   return true;
 }
 
+function togglePracticeKeys(
+  event: KeyboardEvent,
+  adapter: PlayerAdapter | null,
+  duration: number,
+  options: SongKeyboardOptions,
+): boolean {
+  if ((event.key === 'm' || event.key === 'M') && options.onMetronomeChange) {
+    if (duration <= 0) return false;
+    event.preventDefault();
+    options.onMetronomeChange(!options.metronome);
+    return true;
+  }
+  if ((event.key === 'r' || event.key === 'R') && options.onRepeatBar) {
+    if (!adapter) return false;
+    event.preventDefault();
+    options.onRepeatBar();
+    return true;
+  }
+  if (event.key === '?' && options.onShowShortcuts) {
+    event.preventDefault();
+    options.onShowShortcuts();
+    return true;
+  }
+  return false;
+}
+
 function handlePracticeKeys(
   event: KeyboardEvent,
   adapter: PlayerAdapter | null,
@@ -164,24 +191,15 @@ function handlePracticeKeys(
 ): void {
   if (markLoopKey(event, adapter, duration, options)) return;
   if (toggleLoopKey(event, adapter, clock, options)) return;
-  if ((event.key === 'm' || event.key === 'M') && options.onMetronomeChange) {
-    if (duration <= 0) return;
-    event.preventDefault();
-    options.onMetronomeChange(!options.metronome);
-    return;
-  }
-  if (event.key === '?' && options.onShowShortcuts) {
-    event.preventDefault();
-    options.onShowShortcuts();
-  }
+  togglePracticeKeys(event, adapter, duration, options);
 }
 
 /**
  * Global playback shortcuts: Space toggles play, arrows seek five seconds or a
  * bar with Shift, brackets mark the A-B loop on the current bar, L toggles the
- * loop, M toggles the metronome, Home returns to the start and ? opens the
- * shortcut list. They are ignored while a form control has focus and when
- * Ctrl, Cmd or Alt is held.
+ * loop, R repeats the current bar, M toggles the metronome, Home returns to
+ * the start and ? opens the shortcut list. They are ignored while a form
+ * control has focus and when Ctrl, Cmd or Alt is held.
  */
 export function useSongKeyboard(
   adapter: PlayerAdapter | null,

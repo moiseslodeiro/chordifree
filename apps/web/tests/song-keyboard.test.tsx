@@ -11,6 +11,7 @@ function setup(time = 0, options: SongKeyboardOptions = {}, duration = 30) {
   const clock = new PlaybackClock(adapter);
   const onLoopChange = vi.fn();
   const onMetronomeChange = vi.fn();
+  const onRepeatBar = vi.fn();
   const onShowShortcuts = vi.fn();
   const value: SongKeyboardOptions = {
     beats,
@@ -21,11 +22,21 @@ function setup(time = 0, options: SongKeyboardOptions = {}, duration = 30) {
     metronome: false,
     onLoopChange,
     onMetronomeChange,
+    onRepeatBar,
     onShowShortcuts,
     ...options,
   };
   const rendered = renderHook(() => useSongKeyboard(adapter, clock, duration, value));
-  return { adapter, clock, onLoopChange, onMetronomeChange, onShowShortcuts, value, ...rendered };
+  return {
+    adapter,
+    clock,
+    onLoopChange,
+    onMetronomeChange,
+    onRepeatBar,
+    onShowShortcuts,
+    value,
+    ...rendered,
+  };
 }
 
 describe('useSongKeyboard', () => {
@@ -98,6 +109,13 @@ describe('useSongKeyboard', () => {
 
     expect(adapter.getCurrentTime()).toBe(4);
     expect(adapter.isPlaying()).toBe(true);
+  });
+
+  it('repeats the current bar with R', () => {
+    const { onRepeatBar } = setup();
+
+    fireEvent.keyDown(window, { key: 'r' });
+    expect(onRepeatBar).toHaveBeenCalledTimes(1);
   });
 
   it('toggles the metronome with M and opens shortcuts with ?', () => {

@@ -288,6 +288,14 @@ export function SongView({
     metronome,
     onLoopChange: updatePractice,
     onMetronomeChange: (enabled) => updatePractice({ metronome: enabled }),
+    onRepeatBar: () => {
+      if (!adapter) return;
+      const range = barRangeAt(adapter.getCurrentTime(), beats, beatsPerBar, song.duration);
+      updatePractice({ loopA: range.start, loopB: range.end, loopEnabled: true });
+      setMarkMode(null);
+      adapter.seekTo(range.start);
+      clock?.tickOnce();
+    },
     onShowShortcuts: () => setShortcutsOpen(true),
   });
 

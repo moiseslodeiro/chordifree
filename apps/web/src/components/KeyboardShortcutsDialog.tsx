@@ -12,6 +12,7 @@ const ROWS: Array<{ keys: string[]; labelKey: MessageKey }> = [
   { keys: ['Shift', '←/→'], labelKey: 'shortcuts.bar' },
   { keys: ['[', ']'], labelKey: 'shortcuts.markLoop' },
   { keys: ['L'], labelKey: 'shortcuts.loop' },
+  { keys: ['R'], labelKey: 'shortcuts.repeatBar' },
   { keys: ['M'], labelKey: 'shortcuts.metronome' },
   { keys: ['Home'], labelKey: 'shortcuts.start' },
   { keys: ['?'], labelKey: 'shortcuts.help' },
