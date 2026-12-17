@@ -27,6 +27,8 @@ import { buildMusicXml, downloadMusicXml } from '../lib/score';
 import { buildMidi, downloadMidi, type MidiOverrides } from '../lib/midi';
 import { downloadStem, getStemNotes, prepareStemAudio, uninstallStems } from '../lib/api';
 import { useStems } from '../hooks/useStems';
+import { getStorage } from '../storage/keys';
+import { loadPractice, resumeTime, savePracticePosition } from '../storage/practice';
 import { extendBeats, tempoFromBeats } from '../grid/beats';
 import { detectSections } from '../sections/detect';
 import { barRangeAt } from '../practice/range';
@@ -159,15 +161,16 @@ export function SongView({
   const [addToSetlistOpen, setAddToSetlistOpen] = useState(false);
   const [performance, setPerformance] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const restoredSongRef = useRef<string | null>(null);
   const { practice, updatePractice } = usePracticeSession(song.id);
-
-  useSongKeyboard(adapter, clock, song.duration);
-  const { loopA, loopB, loopEnabled, rate, bpm: manualBpm, pitch } = practice;
+  const { loopA, loopB, loopEnabled, metronome, rate, bpm: manualBpm, pitch } = practice;
 
   useEffect(() => {
     setEditingLyrics(false);
     setLyricsDraft('');
     setMicEnabled(false);
+    setShortcutsOpen(false);
   }, [song.id]);
 
   useEffect(() => {
@@ -204,6 +207,40 @@ export function SongView({
     });
   }, []);
 
+  // Remember where the user stopped so the next visit resumes there.
+  useEffect(() => {
+    if (!adapter) return;
+    const songId = song.id;
+    const duration = song.duration;
+    const storage = getStorage();
+    const save = () => savePracticePosition(storage, songId, adapter.getCurrentTime(), duration);
+    const off = adapter.onStateChange((playing) => {
+      if (!playing) save();
+    });
+    const timer = window.setInterval(() => {
+      if (adapter.isPlaying()) save();
+    }, 5000);
+    window.addEventListener('beforeunload', save);
+    return () => {
+      off();
+      window.clearInterval(timer);
+      window.removeEventListener('beforeunload', save);
+      save();
+    };
+  }, [adapter, song.id, song.duration]);
+
+  useEffect(() => {
+    if (!adapter) return;
+    if (restoredSongRef.current === song.id) return;
+    restoredSongRef.current = song.id;
+    const session = loadPractice(getStorage(), song.id);
+    const saved = resumeTime(session, song.duration);
+    if (saved !== null) {
+      adapter.seekTo(saved);
+      clock?.tickOnce();
+    }
+  }, [adapter, clock, song.id, song.duration]);
+
   const transposedSegments = useMemo(
     () =>
       song.segments.map((segment) => ({
@@ -236,6 +273,18 @@ export function SongView({
   );
   const beatsPerBar = song.beatsPerBar ?? 4;
   const bpm = useMemo(() => tempoFromBeats(song.beats ?? []), [song.beats]);
+
+  useSongKeyboard(adapter, clock, song.duration, {
+    beats,
+    beatsPerBar,
+    loopA,
+    loopB,
+    loopEnabled,
+    metronome,
+    onLoopChange: updatePractice,
+    onMetronomeChange: (enabled) => updatePractice({ metronome: enabled }),
+    onShowShortcuts: () => setShortcutsOpen(true),
+  });
 
   const displaySegments = useMemo(() => {
     const simplified =
@@ -833,9 +882,11 @@ export function SongView({
         loopA={loopA}
         loopB={loopB}
         loopEnabled={loopEnabled}
+        metronome={metronome}
         markMode={markMode}
         onMarkModeChange={setMarkMode}
         manualBpm={manualBpm}
+        onMetronomeChange={(value) => updatePractice({ metronome: value })}
         onLoopAChange={(value) => updatePractice({ loopA: value })}
         onLoopBChange={(value) => updatePractice({ loopB: value })}
         onLoopEnabledChange={(value) => updatePractice({ loopEnabled: value })}
@@ -851,6 +902,7 @@ export function SongView({
         notation={song.notation}
         accidental={accidental}
         onMicReset={micPractice.reset}
+        onShowShortcuts={() => setShortcutsOpen(true)}
       />
 
       <SongToolbar
@@ -992,12 +1044,14 @@ export function SongView({
         onCreateSetlistWithSong={onCreateSetlistWithSong}
         onCloseSetlist={() => setAddToSetlistOpen(false)}
         shareOpen={shareOpen}
+        shortcutsOpen={shortcutsOpen}
         getChordPro={chordProContent}
         shareNotice={shareNotice}
         notice={notice}
         onDismissNotice={onDismissNotice}
         onShareNotice={setShareNotice}
         onCloseShare={() => setShareOpen(false)}
+        onCloseShortcuts={() => setShortcutsOpen(false)}
       />
     </div>
   );

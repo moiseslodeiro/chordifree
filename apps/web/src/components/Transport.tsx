@@ -11,6 +11,7 @@ interface TransportProps {
   loopA?: number | null;
   loopB?: number | null;
   loopEnabled?: boolean;
+  onShowShortcuts?: () => void;
 }
 
 function PlayIcon() {
@@ -36,6 +37,7 @@ export function Transport({
   loopA = null,
   loopB = null,
   loopEnabled = false,
+  onShowShortcuts,
 }: TransportProps) {
   const t = useT();
   const [playing, setPlaying] = useState(adapter.isPlaying());
@@ -127,6 +129,17 @@ export function Transport({
       <span className="w-10 font-mono text-xs tabular-nums text-ink3 sm:w-12" aria-hidden="true">
         {formatTime(duration)}
       </span>
+      {onShowShortcuts ? (
+        <button
+          type="button"
+          className="tool-chip ml-auto font-mono"
+          aria-label={t('shortcuts.open')}
+          title={t('shortcuts.open')}
+          onClick={onShowShortcuts}
+        >
+          ?
+        </button>
+      ) : null}
     </div>
   );
 }

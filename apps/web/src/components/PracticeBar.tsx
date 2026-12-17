@@ -17,6 +17,8 @@ interface PracticeBarProps {
   loopA: number | null;
   loopB: number | null;
   loopEnabled: boolean;
+  metronome: boolean;
+  onMetronomeChange: (value: boolean) => void;
   onLoopAChange: (value: number | null) => void;
   onLoopBChange: (value: number | null) => void;
   onLoopEnabledChange: (value: boolean) => void;
@@ -61,6 +63,8 @@ export function PracticeBar({
   loopA,
   loopB,
   loopEnabled,
+  metronome,
+  onMetronomeChange,
   onLoopAChange,
   onLoopBChange,
   onLoopEnabledChange,
@@ -73,7 +77,6 @@ export function PracticeBar({
 }: PracticeBarProps) {
   const t = useT();
   const mobile = useIsMobile();
-  const [metronome, setMetronome] = useState(false);
   const [countingIn, setCountingIn] = useState(false);
   const [bpmDraft, setBpmDraft] = useState(String(manualBpm));
 
@@ -287,7 +290,7 @@ export function PracticeBar({
         aria-pressed={metronome}
         disabled={duration <= 0}
         title={beats.length === 0 ? t('practice.metronomeManual') : t('practice.metronomeOn')}
-        onClick={() => setMetronome((value) => !value)}
+        onClick={() => onMetronomeChange(!metronome)}
       >
         {t('practice.metronome')}
       </button>
