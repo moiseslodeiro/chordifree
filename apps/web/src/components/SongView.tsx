@@ -27,6 +27,7 @@ import { buildMusicXml, downloadMusicXml } from '../lib/score';
 import { buildMidi, downloadMidi, type MidiOverrides } from '../lib/midi';
 import { downloadStem, getStemNotes, prepareStemAudio, uninstallStems } from '../lib/api';
 import { useStems } from '../hooks/useStems';
+import { stemMixGains } from '../player/stem-mixer';
 import { getStorage } from '../storage/keys';
 import { loadPractice, resumeTime, savePracticePosition } from '../storage/practice';
 import { extendBeats, tempoFromBeats } from '../grid/beats';
@@ -156,6 +157,8 @@ export function SongView({
     stems: Array<{ name: string; url: string }>;
   } | null>(null);
   const [stemGains, setStemGains] = useState<Record<string, number>>({});
+  const [stemMuted, setStemMuted] = useState<Record<string, boolean>>({});
+  const [stemSolo, setStemSolo] = useState<string | null>(null);
   const [stemMidiBusy, setStemMidiBusy] = useState(false);
   const [stemError, setStemError] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState(false);
@@ -479,6 +482,8 @@ export function SongView({
     setStemMix(null);
     setMixActive(false);
     setStemGains({});
+    setStemMuted({});
+    setStemSolo(null);
     setStemError(null);
   }, [song.id]);
 
@@ -499,6 +504,16 @@ export function SongView({
       return next;
     });
   }, [stems.job]);
+
+  useEffect(() => {
+    setStemMuted({});
+    setStemSolo(null);
+  }, [stems.job?.id]);
+
+  const effectiveStemGains = useMemo(
+    () => stemMixGains(stemGains, stemMuted, stemSolo, stems.job?.stems ?? []),
+    [stemGains, stemMuted, stemSolo, stems.job],
+  );
 
   const toggleMix = async (active: boolean) => {
     if (!active) {
@@ -535,6 +550,14 @@ export function SongView({
       ...current,
       [stem]: Math.max(0, Math.min(1, value)),
     }));
+  };
+
+  const changeStemMute = (stem: string, muted: boolean) => {
+    setStemMuted((current) => ({ ...current, [stem]: muted }));
+  };
+
+  const changeStemSolo = (stem: string | null) => {
+    setStemSolo(stem);
   };
 
   const uninstallPlugin = async () => {
@@ -988,6 +1011,9 @@ export function SongView({
           mixActive={mixActive}
           stemMix={stemMix}
           stemGains={stemGains}
+          effectiveStemGains={effectiveStemGains}
+          stemMuted={stemMuted}
+          stemSolo={stemSolo}
           adapter={adapter}
           rate={rate}
           onRateChange={(value) => updatePractice({ rate: value })}
@@ -1000,6 +1026,8 @@ export function SongView({
           uninstalling={uninstalling}
           onToggleMix={(active) => void toggleMix(active)}
           onStemGainChange={changeStemGain}
+          onStemMuteChange={changeStemMute}
+          onStemSoloChange={changeStemSolo}
           onDownloadStem={downloadStemByName}
           onDownloadStemMidi={() => void downloadStemMidi()}
           onUninstallStems={() => void uninstallPlugin()}

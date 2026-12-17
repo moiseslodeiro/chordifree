@@ -5,6 +5,7 @@ export type Language = 'en' | 'es';
  * interface can switch between English and Spanish without reloading.
  */
 const en = {
+  'a11y.skipToContent': 'Skip to content',
   'common.close': 'Close',
   'common.cancel': 'Cancel',
   'common.save': 'Save',
@@ -207,6 +208,7 @@ const en = {
   'library.analyzeAnother': 'Analyze another',
   'library.emptyTitle': 'No songs yet',
   'library.emptyBody': 'Analyze a video or upload audio and press “Save to library”.',
+  'library.emptyAction': 'Analyze a song',
   'library.searchPlaceholder': 'Search by title…',
   'library.results': '{count} of {total} {label}',
   'library.noResults': 'Try another title or change the source filter.',
@@ -337,9 +339,13 @@ const en = {
   'stems.mix': 'Mix stems',
   'stems.mixPreparing': 'Preparing mix…',
   'stems.mixHint':
-    'Pitch and karaoke apply to the original track; the mix uses the separated stems.',
+    'Pitch and karaoke apply to the original track; the mix uses the separated stems. Use S to listen to one stem and M to mute it.',
   'stems.chooseMix': 'Choose “Mix stems” to adjust the volume of each stem.',
   'stems.volume': '{stem} volume',
+  'stems.soloStem': 'Solo {stem}',
+  'stems.soloTitle': 'Listen to only this stem',
+  'stems.muteStem': 'Mute {stem}',
+  'stems.muteTitle': 'Mute this stem',
   'stems.mode': 'Playback source',
   'stems.checking': 'Checking the separation status…',
   'stems.cancel': 'Cancel separation',
@@ -854,6 +860,7 @@ const en = {
 export type MessageKey = keyof typeof en;
 
 const es: Record<MessageKey, string> = {
+  'a11y.skipToContent': 'Saltar al contenido',
   'common.close': 'Cerrar',
   'common.cancel': 'Cancelar',
   'common.save': 'Guardar',
@@ -1057,6 +1064,7 @@ const es: Record<MessageKey, string> = {
   'library.analyzeAnother': 'Analizar otra',
   'library.emptyTitle': 'Todavía no hay canciones',
   'library.emptyBody': 'Analiza un video o sube un audio y pulsa «Guardar en biblioteca».',
+  'library.emptyAction': 'Analizar una canción',
   'library.searchPlaceholder': 'Buscar por título…',
   'library.results': '{count} de {total} {label}',
   'library.noResults': 'Prueba con otro título o cambia el filtro de origen.',
@@ -1193,9 +1201,13 @@ const es: Record<MessageKey, string> = {
   'stems.mix': 'Mezclar pistas',
   'stems.mixPreparing': 'Preparando mezcla…',
   'stems.mixHint':
-    'El tono y el karaoke se aplican a la pista original; la mezcla usa los stems separados.',
+    'El tono y el karaoke se aplican a la pista original; la mezcla usa los stems separados. Usa S para escuchar una sola pista y M para silenciarla.',
   'stems.chooseMix': 'Elige «Mezclar pistas» para ajustar el volumen de cada pista.',
   'stems.volume': 'Volumen de {stem}',
+  'stems.soloStem': 'Solo {stem}',
+  'stems.soloTitle': 'Escuchar solo esta pista',
+  'stems.muteStem': 'Silenciar {stem}',
+  'stems.muteTitle': 'Silenciar esta pista',
   'stems.mode': 'Fuente de reproducción',
   'stems.checking': 'Comprobando el estado de la separación…',
   'stems.cancel': 'Cancelar separación',

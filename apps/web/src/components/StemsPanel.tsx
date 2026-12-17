@@ -12,12 +12,16 @@ interface StemsPanelProps {
   mixActive: boolean;
   mixBusy: boolean;
   gains: Record<string, number>;
+  muted: Record<string, boolean>;
+  solo: string | null;
   canUninstall: boolean;
   uninstalling: boolean;
   onSeparate: () => void;
   onCancel: () => void;
   onToggleMix: (active: boolean) => void;
   onGainChange: (stem: string, value: number) => void;
+  onMuteChange: (stem: string, muted: boolean) => void;
+  onSoloChange: (stem: string | null) => void;
   onDownloadStem: (stem: string) => void;
   onDownloadMidi: () => void;
   onRetry: () => void;
@@ -43,12 +47,16 @@ export function StemsPanel({
   mixActive,
   mixBusy,
   gains,
+  muted,
+  solo,
   canUninstall,
   uninstalling,
   onSeparate,
   onCancel,
   onToggleMix,
   onGainChange,
+  onMuteChange,
+  onSoloChange,
   onDownloadStem,
   onDownloadMidi,
   onRetry,
@@ -140,18 +148,48 @@ export function StemsPanel({
               <ul className="space-y-2">
                 {job.stems.map((stem) => {
                   const value = percent(gains[stem] ?? 1);
+                  const label = stemLabel(stem, t);
+                  const isMuted = muted[stem] === true;
+                  const isSolo = solo === stem;
+                  const dimmed = isMuted || (solo !== null && !isSolo);
                   return (
-                    <li key={stem}>
+                    <li key={stem} className={dimmed ? 'opacity-60' : undefined}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-ink">{stemLabel(stem, t)}</span>
-                        <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs font-medium ${
+                            isMuted ? 'text-ink3 line-through' : 'text-ink'
+                          }`}
+                        >
+                          {label}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            className={isSolo ? 'tool-chip-active' : 'tool-chip'}
+                            aria-pressed={isSolo}
+                            aria-label={t('stems.soloStem', { stem: label })}
+                            title={t('stems.soloTitle')}
+                            onClick={() => onSoloChange(isSolo ? null : stem)}
+                          >
+                            S
+                          </button>
+                          <button
+                            type="button"
+                            className={isMuted ? 'tool-chip-active' : 'tool-chip'}
+                            aria-pressed={isMuted}
+                            aria-label={t('stems.muteStem', { stem: label })}
+                            title={t('stems.muteTitle')}
+                            onClick={() => onMuteChange(stem, !isMuted)}
+                          >
+                            M
+                          </button>
                           <span className="font-mono text-[0.62rem] tabular-nums text-ink3">
                             {value}%
                           </span>
                           <button
                             type="button"
                             className="tool-chip"
-                            aria-label={t('stems.download', { stem: stemLabel(stem, t) })}
+                            aria-label={t('stems.download', { stem: label })}
                             onClick={() => onDownloadStem(stem)}
                           >
                             ↓
