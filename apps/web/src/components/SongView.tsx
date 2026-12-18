@@ -31,6 +31,7 @@ import { useStems } from '../hooks/useStems';
 import { stemMixGains } from '../player/stem-mixer';
 import { getStorage } from '../storage/keys';
 import { loadPractice, resumeTime, savePracticePosition } from '../storage/practice';
+import { dismissSongGuide, loadOnboarding } from '../storage/onboarding';
 import { extendBeats, tempoFromBeats } from '../grid/beats';
 import { detectSections } from '../sections/detect';
 import { barRangeAt } from '../practice/range';
@@ -52,6 +53,7 @@ import {
 import { ErrorBanner } from './ErrorBanner';
 import { SongGridColumn } from './SongGridColumn';
 import { SongHeader } from './SongHeader';
+import { SongGuide } from './SongGuide';
 import { SongOverlays } from './SongOverlays';
 import { SongToolbar, type SongPreferencePatch } from './SongToolbar';
 import { SongPracticeControls } from './SongPracticeControls';
@@ -166,6 +168,7 @@ export function SongView({
   const [performance, setPerformance] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [showGuide, setShowGuide] = useState(() => !loadOnboarding(getStorage()).songGuideDismissed);
   const restoredSongRef = useRef<string | null>(null);
   const { practice, updatePractice } = usePracticeSession(song.id);
   const { loopA, loopB, loopEnabled, metronome, rate, bpm: manualBpm, pitch } = practice;
@@ -860,6 +863,15 @@ export function SongView({
     return t('song.sourceUpload', { name: song.source.filename });
   }, [song.source, t]);
 
+  const closeGuide = () => {
+    setShowGuide(false);
+    try {
+      dismissSongGuide(getStorage());
+    } catch {
+      // The guide stays dismissed for this visit even if storage is unavailable.
+    }
+  };
+
   return (
     <div className="song-view space-y-5">
       <SongHeader
@@ -893,6 +905,8 @@ export function SongView({
         onCancelReanalyze={onCancelReanalyze ?? (() => undefined)}
         onSave={onSave}
       />
+
+      {showGuide && !performance ? <SongGuide onDismiss={closeGuide} /> : null}
 
       {editingDetails ? (
         <form
