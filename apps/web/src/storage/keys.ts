@@ -7,6 +7,7 @@ export const KEYS = {
   library: `${PREFIX}:library`,
   setlists: `${PREFIX}:setlists`,
   history: `${PREFIX}:history`,
+  onboarding: `${PREFIX}:onboarding`,
   song: (id: string) => `${PREFIX}:song:${id}`,
   practice: (id: string) => `${PREFIX}:practice:${id}`,
   analysis: (key: string) => `${PREFIX}:analysis:${key}`,

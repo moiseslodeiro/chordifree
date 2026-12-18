@@ -1148,6 +1148,28 @@ test.describe('accessibility', () => {
     await expect(dialog).not.toBeVisible();
   });
 
+  test('the skip link moves focus to the main content', async ({ page }) => {
+    await page.goto('/?fakePlayer=1');
+    await page.keyboard.press('Tab');
+    await expect(page.locator(':focus')).toHaveText('Saltar al contenido');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main')).toBeFocused();
+  });
+
+  test('home and song view stay within the viewport at 200% zoom', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 420 });
+    await page.goto('/?fakePlayer=1');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(1);
+
+    await page.getByRole('button', { name: 'Probar la demo' }).click();
+    await expect(page.getByRole('heading', { name: /Chordifree demo/ })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(1);
+  });
+
   test('the lyrics view has no critical violations', async ({ page }) => {
     await analyze(page);
 

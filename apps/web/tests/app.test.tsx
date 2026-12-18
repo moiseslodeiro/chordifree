@@ -627,6 +627,18 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Guardar en biblioteca' })).toBeInTheDocument();
   });
 
+  it('shows the first-visit song guide once and remembers dismissal', async () => {
+    stubApi();
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Probar la demo' }));
+    expect(await screen.findByTestId('song-guide')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByTestId('song-guide')).not.toBeInTheDocument();
+    expect(getStorage().getItem(KEYS.onboarding)).toContain('"songGuideDismissed":true');
+  });
+
   it('loops a section from the sections panel', async () => {
     stubApi();
     const song = {
