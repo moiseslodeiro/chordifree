@@ -1,3 +1,55 @@
+# Chordifree 0.7.1
+
+A first-visit guide inside songs and accessibility regression checks.
+
+## Highlights
+
+- **First-visit song guide**: a dismissible quick-start card explains playing from the grid,
+  marking A/B for practice and opening the shortcuts or chord editor. Dismissal is remembered
+  locally so the guide appears only once.
+- **Accessibility checks**: added end-to-end checks for the skip-to-content link and for
+  keeping Home and the song view within the viewport at 200 % zoom.
+
+## Upgrade notes
+
+- No data migration is needed: existing songs, setlists, practice sessions, preferences and
+  caches keep working.
+- No new runtime dependencies.
+
+## Web
+
+The public build at <https://moiseslodeiro.github.io/chordifree/> remains local-only.
+Online mode is available when the API and Google OAuth are configured.
+
+## Desktop
+
+The installers are built from the tagged commit. They bundle the local analyzer, ffmpeg and the
+ONNX models; the stems plugin is not bundled, see `docs/STEMS_PLUGIN.md`.
+
+### Windows
+
+- Download `chordifree-0.7.1-setup.exe`.
+- Verify `SHA256SUMS.txt` before running it.
+- SmartScreen: **More info → Run anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/WINDOWS_INSTALL.md>
+
+### macOS
+
+- Apple Silicon: `chordifree-0.7.1-arm64.dmg`
+- Verify `SHA256SUMS.txt` before opening it.
+- The app is ad-hoc signed, not notarized. If Gatekeeper blocks it, open **System
+  Settings → Privacy & Security → Open Anyway**.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/MACOS_INSTALL.md>
+
+### Linux
+
+- `chordifree-0.7.1-x86_64.AppImage` or `chordifree-0.7.1-amd64.deb`
+- Verify `SHA256SUMS.txt` before installing it.
+- The AppImage may need FUSE (`libfuse2` or `libfuse2t64`); the `.deb` installs with `apt`.
+- Guide: <https://github.com/moiseslodeiro/chordifree/blob/main/docs/LINUX_INSTALL.md>
+
+Code signing, notarization and automatic installation of updates are not available yet.
+
 # Chordifree 0.7.0
 
 Batch YouTube imports, a tighter home screen, cloud-scale server operations with Firestore
