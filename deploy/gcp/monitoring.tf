@@ -103,6 +103,12 @@ resource "google_monitoring_alert_policy" "firestore_backup_failures" {
   severity     = "ERROR"
   enabled      = true
 
+  alert_strategy {
+    notification_rate_limit {
+      period = "300s"
+    }
+  }
+
   conditions {
     display_name = "Cloud Scheduler backup job failed"
     condition_matched_log {
