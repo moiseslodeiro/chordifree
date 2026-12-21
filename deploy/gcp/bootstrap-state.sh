@@ -74,7 +74,7 @@ EOF
 echo "Wrote backend.tf for gs://${BUCKET}/${PREFIX}"
 
 # Never let a stale local state overwrite an existing remote state silently.
-if [[ -f terraform.tfstate ]] && gcloud storage ls "gs://${BUCKET}/${PREFIX}/default.tfstate" >/dev/null 2>&1; then
+if [[ -s terraform.tfstate ]] && gcloud storage ls "gs://${BUCKET}/${PREFIX}/default.tfstate" >/dev/null 2>&1; then
   echo "Both ./terraform.tfstate and gs://${BUCKET}/${PREFIX}/default.tfstate exist." >&2
   echo "Move the local state aside if it is stale, or remove the remote state if it is the old copy." >&2
   exit 1

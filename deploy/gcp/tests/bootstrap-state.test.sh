@@ -73,6 +73,11 @@ LOGFILE="$LOG" PATH="$TMP/bin:$PATH" bash "$TMP/bootstrap-state.sh" >/dev/null
 assert_log "gcloud storage buckets describe gs://custom-state --project demo-proj"
 grep -Fq 'bucket = "custom-state"' "$TMP/backend.tf"
 
+# An empty local state left behind after a migration is harmless.
+: > "$TMP/terraform.tfstate"
+LOGFILE="$LOG" PATH="$TMP/bin:$PATH" bash "$TMP/bootstrap-state.sh" >/dev/null
+rm "$TMP/terraform.tfstate"
+
 # A local state must not overwrite existing remote state.
 echo '{}' > "$TMP/terraform.tfstate"
 if LOGFILE="$LOG" PATH="$TMP/bin:$PATH" bash "$TMP/bootstrap-state.sh" >/dev/null 2>&1; then
